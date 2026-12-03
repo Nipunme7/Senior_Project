@@ -7,6 +7,8 @@ def test_catalog_includes_all_section_types(client):
     assert "footer" in body["sectionTypes"]
     assert "fullscreen-image" in body["variantsByType"]["hero"]
     assert "fullscreen-image" in body["variantsByType"]["about"]
+    assert "manifesto" in body["variantsByType"]["about"]
+    assert len(body["variantsByType"]["about"]) == 7
     assert "editorial-oversized" in body["variantsByType"]["hero"]
     assert "floating-pill" in body["variantsByType"]["navbar"]
     assert "mega-columns" in body["variantsByType"]["footer"]

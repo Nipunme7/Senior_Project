@@ -134,8 +134,12 @@ def test_regenerate_preserves_owner_image_fit_and_media():
     assert about_out.variant == "fullscreen-image"
 
 
-def test_regenerate_section_route():
+def test_regenerate_section_route(monkeypatch):
     config = _base_config()
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    from services.settings import get_settings
+
+    get_settings.cache_clear()
 
     async def fake_user():
         from services.auth import AuthenticatedUser
@@ -170,3 +174,4 @@ def test_regenerate_section_route():
         assert about["props"]["heading"] == "Our story"
     finally:
         app.dependency_overrides.clear()
+        get_settings.cache_clear()

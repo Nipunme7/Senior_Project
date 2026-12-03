@@ -15,7 +15,7 @@ import { componentMap } from "@/renderer/componentMap";
 const BACKEND_VARIANT_COUNTS: Record<string, number> = {
   navbar: 4,
   hero: 10,
-  about: 6,
+  about: 7,
   services: 7,
   pricing: 2,
   gallery: 7,
