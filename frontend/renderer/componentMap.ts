@@ -5,6 +5,7 @@ import { CTASection } from "@/components/site-sections/CTASection";
 import { FooterSection } from "@/components/site-sections/FooterSection";
 import { GallerySection } from "@/components/site-sections/GallerySection";
 import { HeroSection } from "@/components/site-sections/HeroSection";
+import { NavbarSection } from "@/components/site-sections/NavbarSection";
 import { PricingSection } from "@/components/site-sections/PricingSection";
 import { ServicesSection } from "@/components/site-sections/ServicesSection";
 import { TestimonialsSection } from "@/components/site-sections/TestimonialsSection";
@@ -20,6 +21,7 @@ export const componentMap: Record<
   SectionType,
   ComponentType<SectionComponentProps>
 > = {
+  navbar: NavbarSection as ComponentType<SectionComponentProps>,
   hero: HeroSection as ComponentType<SectionComponentProps>,
   about: AboutSection as ComponentType<SectionComponentProps>,
   services: ServicesSection as ComponentType<SectionComponentProps>,

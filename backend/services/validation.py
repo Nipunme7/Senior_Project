@@ -49,6 +49,11 @@ def validate_media_ids(
                 raise ValidationError(
                     f"Section '{section.id}' references unknown media id '{media_id}'"
                 )
+        for media_id in section.mobileMediaIds or []:
+            if media_id not in allowed_media_ids:
+                raise ValidationError(
+                    f"Section '{section.id}' references unknown mobile media id '{media_id}'"
+                )
     return config
 
 

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
+    # Image polish / edit model for story-prototype media enhance.
+    gemini_image_model: str = "gemini-2.5-flash-image"
 
     @field_validator(
         "supabase_url",

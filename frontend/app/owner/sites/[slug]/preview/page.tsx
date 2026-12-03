@@ -3,18 +3,21 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { DeviceSitePreview } from "@/components/owner/DeviceSitePreview";
 import { SectionEditor } from "@/components/owner/SectionEditor";
 import { BackendApiError, validateSiteConfig } from "@/lib/api/backend";
-import { SiteRenderer } from "@/renderer/SiteRenderer";
 import {
   getOwnedSiteBySlug,
   publishOwnerSite,
   updateOwnerSiteConfig,
   type OwnedSiteView,
 } from "@/lib/sites/owner-sites";
+import { uploadSiteMedia } from "@/lib/media/upload";
 import { replaceSectionInConfig, sectionLabel } from "@/lib/sites/section-edit";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import type { SiteSection, WebsiteConfig } from "@/lib/types/website-config";
+
+type PreviewDevice = "desktop" | "mobile";
 
 export default function OwnerSitePreviewPage() {
   const params = useParams<{ slug: string }>();
@@ -28,7 +31,10 @@ export default function OwnerSitePreviewPage() {
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  // Phone edits are phone-only (mobileProps); desktop edits never touch them.
+  const [device, setDevice] = useState<PreviewDevice>("desktop");
 
   useEffect(() => {
     let active = true;
@@ -115,6 +121,13 @@ export default function OwnerSitePreviewPage() {
       return;
     }
 
+    if (!view.config.theme.visualQaPassed) {
+      setError(
+        "Visual QA has not passed yet. Open the create wizard, generate/review the site, then publish — AI must check a snapshot first.",
+      );
+      return;
+    }
+
     setPublishing(true);
     setError(null);
     setStatus(null);
@@ -126,6 +139,52 @@ export default function OwnerSitePreviewPage() {
       setError(err instanceof Error ? err.message : "Publish failed.");
     } finally {
       setPublishing(false);
+    }
+  }
+
+  /** Upload photos for this site, refresh signed URLs, return the new media IDs. */
+  async function onUploadFiles(files: File[]): Promise<string[]> {
+    if (!view || files.length === 0) {
+      return [];
+    }
+    const supabase = createBrowserSupabaseClient();
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supabase || !supabaseUrl) {
+      setError("Supabase is not configured.");
+      return [];
+    }
+    setUploading(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const ids: string[] = [];
+      for (const file of files) {
+        const { media } = await uploadSiteMedia(supabase, {
+          siteId: view.site.id,
+          file,
+        });
+        ids.push(media.id);
+      }
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const refreshed = user
+        ? await getOwnedSiteBySlug(supabase, user.id, slug, supabaseUrl)
+        : null;
+      if (refreshed) {
+        setView((current) =>
+          current ? { ...current, mediaById: refreshed.mediaById } : current,
+        );
+      }
+      setStatus(
+        `Uploaded ${ids.length} photo${ids.length === 1 ? "" : "s"}. Save the section to keep it.`,
+      );
+      return ids;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+      return [];
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -198,8 +257,8 @@ export default function OwnerSitePreviewPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f6f8]">
-      <div className="sticky top-0 z-30 border-b border-[#e2e8f0] bg-white/95 text-[#0f172a] backdrop-blur-md">
+    <div className="flex h-screen flex-col bg-[#f4f6f8]">
+      <div className="z-30 shrink-0 border-b border-[#e2e8f0] bg-white text-[#0f172a]">
         <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#0f766e]">
@@ -254,6 +313,32 @@ export default function OwnerSitePreviewPage() {
         </div>
 
         <div className="flex gap-2 overflow-x-auto border-t border-[#e2e8f0] px-4 py-2.5 sm:px-6">
+          <div
+            role="group"
+            aria-label="Preview device"
+            className="flex shrink-0 gap-1 self-center pr-2"
+          >
+            {(
+              [
+                ["desktop", "Desktop"],
+                ["mobile", "Phone"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={device === id}
+                onClick={() => setDevice(id)}
+                className={`rounded-md border px-2.5 py-1 text-xs transition ${
+                  device === id
+                    ? "border-[#0f766e] bg-[#f0fdfa] font-medium text-[#0f766e]"
+                    : "border-[#e2e8f0] bg-white text-[#475569] hover:border-[#cbd5e1]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <span className="shrink-0 self-center text-[10px] font-semibold uppercase tracking-[0.2em] text-[#64748b]">
             Edit
           </span>
@@ -288,31 +373,44 @@ export default function OwnerSitePreviewPage() {
         ) : null}
       </div>
 
-      <div className="w-full">
-        <SiteRenderer config={previewConfig} mediaById={view.mediaById} />
-      </div>
-
-      {selectedSection ? (
-        <>
-          <button
-            type="button"
-            aria-label="Close editor"
-            className="fixed inset-0 z-40 bg-[#0f172a]/35"
-            onClick={() => setSelectedSectionId(null)}
+      <div className="flex min-h-0 flex-1">
+        <div
+          className={`min-h-0 min-w-0 flex-1 overflow-hidden ${
+            device === "mobile" ? "bg-[#0f172a]" : "bg-[#e8edf2]"
+          }`}
+        >
+          <DeviceSitePreview
+            config={previewConfig}
+            mediaById={view.mediaById}
+            device={device}
+            scrollSectionId={selectedSection?.id ?? null}
+            showDeviceChrome={device === "mobile"}
           />
-          <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[#e2e8f0] bg-white shadow-2xl">
+        </div>
+
+        {selectedSection ? (
+          <aside className="z-50 flex w-full max-w-md shrink-0 flex-col border-l border-[#e2e8f0] bg-white max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:shadow-2xl">
             <SectionEditor
               key={selectedSection.id}
               section={selectedSection}
               mediaById={view.mediaById}
+              previewDevice={device}
+              templateId={view.config.theme.templateId}
+              themeColors={{
+                primary: previewConfig.theme.primaryColor,
+                secondary: previewConfig.theme.secondaryColor ?? "#F4EFE7",
+                accent: previewConfig.theme.accentColor,
+              }}
               saving={saving}
+              onUploadFiles={onUploadFiles}
+              uploading={uploading}
               onCancel={() => setSelectedSectionId(null)}
               onDraftChange={applyDraftSection}
               onSave={onSaveSection}
             />
           </aside>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

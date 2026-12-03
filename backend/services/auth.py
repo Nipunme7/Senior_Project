@@ -111,4 +111,17 @@ def get_current_user(
     if local_user is not None:
         return local_user
 
+    # If the token looks like a legacy/local HS256 token but we don't have the
+    # configured HS256 signing secret, treat it as a server misconfiguration
+    # rather than an "invalid token" 401.
+    try:
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError:
+        header = {}
+    if header.get("alg") == "HS256" and not settings.supabase_jwt_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SUPABASE_JWT_SECRET is required to verify HS256 tokens",
+        )
+
     return _user_from_supabase_auth_api(token, settings)

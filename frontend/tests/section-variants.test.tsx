@@ -34,6 +34,13 @@ describe("section variants", () => {
         mediaIds: ["media_06"],
       },
       {
+        id: "about_fullscreen",
+        type: "about",
+        variant: "fullscreen-image",
+        props: { heading: "About fullscreen", body: "Full bleed story." },
+        mediaIds: ["media_06"],
+      },
+      {
         id: "about_02",
         type: "about",
         variant: "text-only",
@@ -80,6 +87,7 @@ describe("section variants", () => {
     ]);
 
     expect(getByRole("heading", { name: "About image-right" })).toBeInTheDocument();
+    expect(getByRole("heading", { name: "About fullscreen" })).toBeInTheDocument();
     expect(getByRole("heading", { name: "About text-only" })).toBeInTheDocument();
     expect(getByText("Card Item")).toBeInTheDocument();
     expect(getByText("List Item")).toBeInTheDocument();
@@ -155,5 +163,94 @@ describe("section variants", () => {
     expect(getByRole("heading", { name: "Map contact" })).toBeInTheDocument();
     expect(getByTitle("Location map")).toBeInTheDocument();
     expect(getByText("Basic footer")).toBeInTheDocument();
+  });
+
+  it("renders contact social links and phase 1 layout variants", () => {
+    const { getByRole, getByText, getAllByText, unmount } = renderSections([
+      {
+        id: "navbar_01",
+        type: "navbar",
+        variant: "split-logo",
+        props: {
+          brandName: "Phase Brand",
+          ctaLabel: "Book",
+          ctaHref: "#contact_01",
+        },
+      },
+      {
+        id: "hero_phase",
+        type: "hero",
+        variant: "luxury-centered",
+        props: {
+          headline: "Editorial Hero",
+          eyebrow: "Since 1990",
+          subheadline: "Quiet craft.",
+        },
+        mediaIds: ["media_01"],
+      },
+      {
+        id: "about_phase",
+        type: "about",
+        variant: "manifesto",
+        props: {
+          heading: "Manifesto about",
+          body: "We keep it simple.",
+          principles: ["Care", "Craft"],
+        },
+      },
+      {
+        id: "services_phase",
+        type: "services",
+        variant: "numbered-list",
+        props: {
+          heading: "Numbered services",
+          items: [{ name: "Cut", description: "Classic cut" }],
+        },
+      },
+      {
+        id: "gallery_phase",
+        type: "gallery",
+        variant: "hover-captions",
+        props: { heading: "Caption gallery" },
+        mediaIds: ["media_02", "media_03"],
+      },
+      {
+        id: "contact_social",
+        type: "contact",
+        variant: "simple",
+        props: {
+          heading: "Social contact",
+          email: "hello@example.com",
+          social: {
+            instagram: "https://instagram.com/example",
+            facebook: "https://facebook.com/example",
+          },
+        },
+      },
+      {
+        id: "footer_phase",
+        type: "footer",
+        variant: "minimal-inline",
+        props: {
+          brandName: "Inline Brand",
+          copyright: "© Phase",
+          social: { twitter: "https://x.com/example" },
+        },
+      },
+    ]);
+
+    expect(getByText("Phase Brand")).toBeInTheDocument();
+    expect(getByRole("heading", { name: "Editorial Hero" })).toBeInTheDocument();
+    expect(getByText("Since 1990")).toBeInTheDocument();
+    expect(getByRole("heading", { name: "Manifesto about" })).toBeInTheDocument();
+    expect(getByText("Care")).toBeInTheDocument();
+    expect(getByText("Cut")).toBeInTheDocument();
+    expect(getByRole("heading", { name: "Caption gallery" })).toBeInTheDocument();
+    expect(getByRole("heading", { name: "Social contact" })).toBeInTheDocument();
+    expect(getAllByText("Instagram").length).toBeGreaterThan(0);
+    expect(getAllByText("Facebook").length).toBeGreaterThan(0);
+    expect(getByText("Inline Brand")).toBeInTheDocument();
+    expect(getByText("X / Twitter")).toBeInTheDocument();
+    unmount();
   });
 });

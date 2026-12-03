@@ -1,95 +1,131 @@
 import type { CtaSectionConfig } from "@/lib/types/website-config";
 import { firstImage } from "@/lib/media";
 import type { SectionComponentProps } from "@/components/site-sections/section-props";
-import { MediaImage } from "@/components/site-sections/MediaImage";
+import {
+  ctaAlignClass,
+  mitBtnPrimary,
+  sectionPadProps,
+} from "@/components/site-sections/mit-ui";
+import {
+  SectionIntro,
+  normalizeSectionTextAlign,
+  sectionTextAlignClass,
+} from "@/components/site-sections/SectionIntro";
+import { ResponsiveSectionImage } from "@/components/site-sections/ResponsiveSectionImage";
 
-function CtaContent({
-  heading,
-  body,
-  ctaLabel,
-  ctaHref,
-  align = "center",
-}: {
-  heading: string;
-  body?: string;
-  ctaLabel?: string;
-  ctaHref?: string;
-  align?: "center" | "left";
-}) {
-  return (
-    <div className={align === "center" ? "mx-auto max-w-2xl text-center" : "max-w-xl"}>
-      <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--site-secondary)] sm:text-5xl">
-        {heading}
-      </h2>
-      {body ? <p className="mt-4 text-base leading-relaxed text-[var(--site-secondary)]/70">{body}</p> : null}
-      {ctaLabel && ctaHref ? (
-        <a
-          href={ctaHref}
-          className="mt-8 inline-flex border border-[var(--site-accent)] px-8 py-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--site-accent)] transition hover:bg-[var(--site-accent)] hover:text-[var(--site-primary)]"
-        >
-          {ctaLabel}
-        </a>
-      ) : null}
-    </div>
-  );
-}
+/**
+ * Ported from HyperUI marketing CTAs (MIT — Mark Mead).
+ * https://github.com/markmead/hyperui — public/examples/marketing/ctas
+ */
 
 export function CTASection({
   id,
   variant,
   props,
   media,
+  mobileMedia = [],
 }: SectionComponentProps<CtaSectionConfig>) {
   const ctaHref = props.ctaHref ?? "#contact_01";
   const image = firstImage(media);
+  const mobileImage = firstImage(mobileMedia) ?? undefined;
+  const heading = props.heading;
+  const subheading = (props.subheading ?? props.body ?? "").trim();
+  const align = normalizeSectionTextAlign(
+    props.textAlign,
+    variant === "simple" ? "center" : "left",
+  );
+  const pad = sectionPadProps(props.sectionHeight);
 
-  if (variant === "banner") {
+  // HyperUI colored block with image (ctas/4)
+  if (variant === "image-background" || (variant === "banner" && image)) {
     return (
-      <section id={id} className="px-6 py-10">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 border border-[var(--site-accent)] px-8 py-10 md:flex-row">
-          <CtaContent
-            heading={props.heading}
-            body={props.body}
-            ctaLabel={props.ctaLabel}
-            ctaHref={ctaHref}
-            align="left"
-          />
+      <section id={id} className="bg-[var(--site-primary)]">
+        <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
+          <div className="grid overflow-hidden rounded-2xl md:grid-cols-2">
+            <div className="flex min-w-0 items-center bg-[var(--site-accent)] p-6 text-[var(--site-primary)] sm:p-8 md:p-12 lg:p-16">
+              <div className={`w-full max-w-md ${sectionTextAlignClass(align)}`}>
+                <SectionIntro
+                  heading={heading}
+                  subheading={subheading}
+                  align={align}
+                  className="mb-0 [&_h2]:text-[var(--site-primary)] [&_p]:text-[var(--site-primary)]/90"
+                  typography={props}
+                />
+                {props.ctaLabel ? (
+                  <div className={`mt-6 flex sm:mt-8 ${ctaAlignClass(align)}`}>
+                    <a
+                      href={ctaHref}
+                      className="inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-[var(--site-primary)] px-5 py-2.5 text-center text-sm font-medium leading-snug text-[var(--site-secondary)] transition hover:opacity-90 sm:min-h-12 sm:px-6 sm:text-base"
+                    >
+                      {props.ctaLabel}
+                    </a>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+            <div className="min-w-0 bg-[var(--site-secondary)]/10">
+              {image ? (
+                <ResponsiveSectionImage
+                  desktop={image}
+                  mobile={mobileImage}
+                  fit="contain"
+                  positionClass="object-center"
+                  containClassName="h-auto w-full object-contain md:h-full md:object-cover"
+                />
+              ) : null}
+            </div>
+          </div>
         </div>
       </section>
     );
   }
 
-  if (variant === "image-background") {
+  // HyperUI split CTA without image / simple centered
+  if (variant === "banner") {
     return (
-      <section id={id} className="relative overflow-hidden px-6 py-28">
-        {image ? (
-          <MediaImage
-            src={image.url}
-            alt={image.alt}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : null}
-        <div className="absolute inset-0 bg-black/60" />
-        <div className="relative z-10">
-          <CtaContent
-            heading={props.heading}
-            body={props.body}
-            ctaLabel={props.ctaLabel}
-            ctaHref={ctaHref}
-          />
+      <section id={id} className="bg-[var(--site-primary)]">
+        <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
+          <div className="rounded-2xl border border-[var(--site-secondary)]/15 bg-[color-mix(in_srgb,var(--site-secondary)_5%,transparent)] px-5 py-8 sm:px-10 sm:py-12 md:flex md:items-center md:justify-between md:gap-8">
+            <div className="min-w-0 max-w-xl">
+              <SectionIntro
+                heading={heading}
+                subheading={subheading}
+                align={align}
+                className="mb-0"
+                typography={props}
+              />
+            </div>
+            {props.ctaLabel ? (
+              <div className={`mt-6 flex shrink-0 md:mt-0 ${ctaAlignClass(align)}`}>
+                <a href={ctaHref} className={mitBtnPrimary}>
+                  {props.ctaLabel}
+                </a>
+              </div>
+            ) : null}
+          </div>
         </div>
       </section>
     );
   }
 
   return (
-    <section id={id} className="px-6 py-24">
-      <CtaContent
-        heading={props.heading}
-        body={props.body}
-        ctaLabel={props.ctaLabel}
-        ctaHref={ctaHref}
-      />
+    <section id={id} className="bg-[var(--site-primary)]">
+      <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
+        <SectionIntro
+          heading={heading}
+          subheading={subheading}
+          align={align}
+          className="mb-0"
+          typography={props}
+        />
+        {props.ctaLabel ? (
+          <div className={`mt-6 flex sm:mt-8 ${ctaAlignClass(align)}`}>
+            <a href={ctaHref} className={mitBtnPrimary}>
+              {props.ctaLabel}
+            </a>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

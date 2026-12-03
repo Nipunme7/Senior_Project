@@ -1,3 +1,4 @@
+export { NavbarSection } from "@/components/site-sections/NavbarSection";
 export { HeroSection } from "@/components/site-sections/HeroSection";
 export { AboutSection } from "@/components/site-sections/AboutSection";
 export { ServicesSection } from "@/components/site-sections/ServicesSection";

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 interface OwnerTopBarProps {
-  active?: "create" | "media" | "preview" | "login";
+  active?: "create" | "media" | "account" | "preview" | "login";
   onSignOut?: () => void;
   rightSlot?: ReactNode;
 }
@@ -10,6 +10,7 @@ interface OwnerTopBarProps {
 const NAV = [
   { href: "/owner/create", key: "create" as const, label: "Builder" },
   { href: "/owner/media", key: "media" as const, label: "Media" },
+  { href: "/owner/account", key: "account" as const, label: "Account" },
 ];
 
 export function OwnerTopBar({ active, onSignOut, rightSlot }: OwnerTopBarProps) {

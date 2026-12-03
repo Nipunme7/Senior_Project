@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BuilderWireframe } from "@/components/owner/BuilderWireframe";
+import { requestPasswordReset } from "@/lib/auth/password";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 export default function OwnerLoginPage() {
@@ -14,6 +15,28 @@ export default function OwnerLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  async function onForgotPassword() {
+    setError(null);
+    setMessage(null);
+    const supabase = createBrowserSupabaseClient();
+    if (!supabase) {
+      setError("Supabase env vars are missing. Add them to frontend/.env.");
+      return;
+    }
+    setPending(true);
+    try {
+      await requestPasswordReset(supabase, email, window.location.origin);
+      // Same message whether or not the address exists (no account probing).
+      setMessage(
+        "If that email has an account, a password reset link is on its way.",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send reset email.");
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -164,6 +187,19 @@ export default function OwnerLoginPage() {
                   className="mt-2 w-full border border-[#d7dde5] bg-white px-3 py-2.5 text-slate-900 outline-none transition focus:border-[#0f766e]"
                 />
               </label>
+
+              {mode === "signin" ? (
+                <p className="-mt-2 text-right text-sm">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => void onForgotPassword()}
+                    className="font-medium text-[#0f766e] underline underline-offset-4 hover:text-[#0d9488] disabled:opacity-50"
+                  >
+                    Forgot password?
+                  </button>
+                </p>
+              ) : null}
 
               {error ? (
                 <p className="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

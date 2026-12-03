@@ -20,6 +20,12 @@ def _auth_headers(monkeypatch):
     return {"Authorization": f"Bearer {token}"}
 
 
+def get_settings_clear():
+    from services.settings import get_settings
+
+    get_settings.cache_clear()
+
+
 def test_generate_requires_auth(client):
     response = client.post(
         "/v1/sites/generate",
@@ -54,28 +60,18 @@ def test_generate_returns_validated_config(client, monkeypatch):
 
     def fake_generate(*, settings, prompt):
         assert "Elite Cuts" in prompt
-        assert "Catalog:" in prompt
-        assert "hero" in prompt
+        assert "CONTENT only" in prompt
+        assert "hero_01" in prompt
         return {
-            **MINIMAL_CONFIG,
-            "siteName": "Elite Cuts",
-            "sections": [
-                {
-                    "id": "hero_01",
-                    "type": "hero",
-                    "variant": "centered",
-                    "props": {
-                        "headline": "Elite Cuts",
-                        "subheadline": "Premium barbering",
-                    },
+            "content": {
+                "hero_01": {
+                    "headline": "Elite Cuts",
+                    "subheadline": "Classic cuts and fades",
+                    "ctaLabel": "Book now",
                 },
-                {
-                    "id": "about_01",
-                    "type": "about",
-                    "variant": "text-only",
-                    "props": {"body": "Neighborhood barbershop."},
-                },
-            ],
+                "about_01": {"heading": "About", "body": "Neighborhood barbershop."},
+            },
+            "mediaAssignments": {},
         }
 
     monkeypatch.setattr(
@@ -91,27 +87,28 @@ def test_generate_returns_validated_config(client, monkeypatch):
             "businessType": "barbershop",
             "description": "Classic cuts and fades",
             "style": "modern",
+            "templateId": "home-trades",
+            "sections": ["hero", "about"],
+            "media": [{"id": "m1", "kind": "image", "description": "shop"}],
         },
     )
     assert response.status_code == 200
     body = response.json()
     assert body["config"]["siteName"] == "Elite Cuts"
-    assert body["sectionCount"] == 2
-    assert body["sectionTypes"] == ["hero", "about"]
+    assert body["config"]["theme"]["templateId"] == "home-trades"
+    # Recipe always keeps footer with hero when a selection is provided.
+    assert body["sectionCount"] == 3
+    assert body["sectionTypes"] == ["hero", "about", "footer"]
+    assert body["config"]["sections"][0]["variant"] == "split-right"
     assert body["site"] is None
     get_settings_clear()
-
-
-def get_settings_clear():
-    from services.settings import get_settings
-
-    get_settings.cache_clear()
 
 
 def test_generate_normalizes_invalid_variant(client, monkeypatch):
     headers = _auth_headers(monkeypatch)
 
     def fake_generate(*, settings, prompt):
+        # Compatibility path: full WebsiteConfig still accepted.
         return {
             **MINIMAL_CONFIG,
             "sections": [
@@ -136,7 +133,9 @@ def test_generate_normalizes_invalid_variant(client, monkeypatch):
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["config"]["sections"][0]["variant"] == "centered"
+    # No media + no templateId → Essential recipe → typographic-only hero.
+    assert body["config"]["theme"]["templateId"] == "essential"
+    assert body["config"]["sections"][0]["variant"] == "typographic-only"
     get_settings_clear()
 
 

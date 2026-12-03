@@ -69,6 +69,12 @@ class GenerateContactInfo(BaseModel):
     phone: str | None = None
     email: str | None = None
     hours: str | None = None
+    instagram: str | None = None
+    facebook: str | None = None
+    twitter: str | None = None
+    linkedin: str | None = None
+    tiktok: str | None = None
+    youtube: str | None = None
 
 
 class GenerateSiteRequest(BaseModel):
@@ -78,6 +84,7 @@ class GenerateSiteRequest(BaseModel):
     services: list[str] | None = None
     contact: GenerateContactInfo | None = None
     style: str | None = None
+    templateId: str | None = None
     inspirationHint: str | None = None
     sections: list[str] | None = None
     media: list[GenerateMediaItem] | None = None
@@ -93,3 +100,171 @@ class GenerateSiteResponse(BaseModel):
     sectionCount: int
     sectionTypes: list[str]
     site: SiteSummary | None = None
+
+
+class VisualQaRequest(BaseModel):
+    config: WebsiteConfig
+    # data:image/...;base64,... screenshot of the rendered draft
+    imageDataUrl: str = Field(min_length=32)
+    allowedMediaIds: list[str] | None = None
+
+
+class VisualQaResponse(BaseModel):
+    config: WebsiteConfig
+    sectionCount: int
+    sectionTypes: list[str]
+    visualQaPassed: bool = True
+
+
+class RecommendColorsRequest(BaseModel):
+    businessName: str = Field(min_length=1)
+    businessType: str | None = None
+    description: str | None = None
+    style: str | None = None
+    templateId: str | None = None
+    # Owner look hint from the wizard (e.g. luxury / minimal inspiration copy).
+    styleHint: str | None = None
+    # Optional owner photos as data:image/...;base64,... (Gemini studies these).
+    imageDataUrls: list[str] | None = None
+
+
+class RecommendColorsResponse(BaseModel):
+    primaryColor: str
+    secondaryColor: str
+    accentColor: str
+    label: str
+    rationale: str = ""
+    imageCount: int = 0
+
+
+class EnhanceImageRequest(BaseModel):
+    imageDataUrl: str = Field(min_length=32)
+    businessName: str = Field(min_length=1)
+    businessType: str | None = None
+    roleHint: str | None = None
+
+
+class EnhanceImageResponse(BaseModel):
+    mimeType: str
+    imageDataUrl: str
+
+
+class RecommendFocalRequest(BaseModel):
+    """Recommend object-position for a phone cover crop of one photo."""
+
+    imageDataUrl: str = Field(min_length=32)
+    businessName: str = Field(min_length=1)
+    businessType: str | None = None
+    sectionType: str | None = None
+    roleHint: str | None = None
+
+
+class RecommendFocalResponse(BaseModel):
+    imagePosition: Literal["top", "center", "bottom"]
+    rationale: str = ""
+
+
+class NavHint(BaseModel):
+    label: str = Field(min_length=1)
+    mode: Literal["scroll", "external"] = "scroll"
+    target: str = Field(min_length=1)
+
+
+class RecommendFromReferenceRequest(BaseModel):
+    """Curated style pick and/or inspiration screenshot for recipe recommendation."""
+
+    businessName: str | None = None
+    businessType: str | None = None
+    categoryHint: str | None = None
+    style: str | None = None
+    templateId: str | None = None
+    # Optional screenshot as data:image/...;base64,...
+    imageDataUrl: str | None = None
+
+
+class RecommendFromReferenceResponse(BaseModel):
+    templateId: str
+    style: str
+    primaryColor: str
+    secondaryColor: str
+    accentColor: str
+    suggestedSections: list[str]
+    navHints: list[NavHint]
+    rationale: str = ""
+
+
+class NavbarLinkInput(BaseModel):
+    label: str = Field(min_length=1)
+    href: str = Field(min_length=1)
+
+
+class DraftSkeletonRequest(BaseModel):
+    businessName: str = Field(min_length=1)
+    businessType: str | None = None
+    description: str | None = None
+    services: list[str] | None = None
+    contact: GenerateContactInfo | None = None
+    style: str | None = None
+    templateId: str | None = None
+    sections: list[str] | None = None
+    primaryColor: str | None = None
+    secondaryColor: str | None = None
+    accentColor: str | None = None
+    imageCount: int = 0
+    videoCount: int = 0
+    navbarVariant: str | None = None
+    navbarLinks: list[NavbarLinkInput] | None = None
+    navbarCtaLabel: str | None = None
+    navbarCtaHref: str | None = None
+
+
+class DraftSkeletonResponse(BaseModel):
+    config: WebsiteConfig
+    sectionCount: int
+    sectionTypes: list[str]
+
+
+class RegenerateSectionRequest(BaseModel):
+    config: WebsiteConfig
+    sectionId: str = Field(min_length=1)
+    businessName: str = Field(min_length=1)
+    businessType: str | None = None
+    description: str | None = None
+    services: list[str] | None = None
+    contact: GenerateContactInfo | None = None
+    media: list[GenerateMediaItem] | None = None
+    inspirationHint: str | None = None
+
+
+class RegenerateSectionResponse(BaseModel):
+    config: WebsiteConfig
+    sectionId: str
+    sectionCount: int
+    sectionTypes: list[str]
+
+
+class StudioCoachRequest(BaseModel):
+    businessName: str = Field(min_length=1)
+    businessType: str | None = None
+    description: str | None = None
+    services: list[str] | None = None
+    inspirationTitle: str | None = None
+    inspirationHint: str | None = None
+    referenceRationale: str | None = None
+    presentTypes: list[str] | None = None
+    preferAi: bool = True
+
+
+class StudioCoachStep(BaseModel):
+    sectionType: str
+    title: str
+    action: Literal["edit", "add"]
+    goal: str
+    needs: list[str] = []
+    referenceHint: str = ""
+
+
+class StudioCoachResponse(BaseModel):
+    summary: str
+    steps: list[StudioCoachStep]
+    source: str = "deterministic"

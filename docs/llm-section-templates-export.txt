@@ -1,0 +1,1655 @@
+================================================================================
+AI WEBSITE PLATFORM — SECTION TEMPLATES + CATALOG EXPORT
+For LLM context. Generated for local/project use.
+================================================================================
+
+ARCHITECTURE NOTE
+-----------------
+Websites are WebsiteConfig JSON. AI picks section type IDs + variants + props.
+React components below are the approved templates (hero/about/footer/etc).
+AI must NOT invent new HTML/CSS/React outside this catalog.
+
+THEME COLORS
+------------
+theme.primaryColor   = page background
+theme.secondaryColor = main text / ink
+theme.accentColor    = highlights / CTAs
+CSS vars: --site-primary, --site-secondary, --site-accent
+
+================================================================================
+FILE: backend/component_catalog/catalog.py
+================================================================================
+"""Allowed component types and variants for AI and API validation."""
+
+from __future__ import annotations
+
+DESIGN_STYLES = (
+    "luxury",
+    "minimal",
+    "modern",
+    "professional",
+    "playful",
+    "ai-choose",
+)
+
+SECTION_TYPES = (
+    "hero",
+    "about",
+    "services",
+    "pricing",
+    "gallery",
+    "testimonials",
+    "cta",
+    "contact",
+    "footer",
+)
+
+VARIANTS_BY_TYPE: dict[str, tuple[str, ...]] = {
+    "hero": (
+        "centered",
+        "split-left",
+        "split-right",
+        "fullscreen-image",
+        "video-background",
+    ),
+    "about": ("text-only", "image-left", "image-right"),
+    "services": ("cards", "list", "icon-grid"),
+    "pricing": ("cards", "simple-list"),
+    "gallery": ("grid", "masonry", "featured"),
+    "testimonials": ("cards", "featured-quote"),
+    "cta": ("simple", "banner", "image-background"),
+    "contact": ("simple", "split", "map-right"),
+    "footer": ("basic",),
+}
+
+
+def get_component_catalog() -> dict:
+    """Public catalog payload for clients and future AI prompts."""
+    return {
+        "designStyles": list(DESIGN_STYLES),
+        "sectionTypes": list(SECTION_TYPES),
+        "variantsByType": {
+            section_type: list(variants)
+            for section_type, variants in VARIANTS_BY_TYPE.items()
+        },
+    }
+
+================================================================================
+FILE: frontend/lib/types/website-config.ts
+================================================================================
+/**
+ * WebsiteConfig is the structured representation of a generated site.
+ * React maps stable section type IDs (hero, services, gallery, …)
+ * to reusable components. AI must never reference source filenames.
+ */
+
+export const DESIGN_STYLES = [
+  "luxury",
+  "minimal",
+  "modern",
+  "professional",
+  "playful",
+  "ai-choose",
+] as const;
+
+export type DesignStyle = (typeof DESIGN_STYLES)[number];
+
+export const SECTION_TYPES = [
+  "hero",
+  "about",
+  "services",
+  "pricing",
+  "gallery",
+  "testimonials",
+  "cta",
+  "contact",
+  "footer",
+] as const;
+
+export type SectionType = (typeof SECTION_TYPES)[number];
+
+export const HERO_VARIANTS = [
+  "centered",
+  "split-left",
+  "split-right",
+  "fullscreen-image",
+  "video-background",
+] as const;
+
+export type HeroVariant = (typeof HERO_VARIANTS)[number];
+
+export const ABOUT_VARIANTS = ["text-only", "image-left", "image-right"] as const;
+
+export type AboutVariant = (typeof ABOUT_VARIANTS)[number];
+
+export const SERVICES_VARIANTS = ["cards", "list", "icon-grid"] as const;
+
+export type ServicesVariant = (typeof SERVICES_VARIANTS)[number];
+
+export const PRICING_VARIANTS = ["cards", "simple-list"] as const;
+
+export type PricingVariant = (typeof PRICING_VARIANTS)[number];
+
+export const GALLERY_VARIANTS = ["grid", "masonry", "featured"] as const;
+
+export type GalleryVariant = (typeof GALLERY_VARIANTS)[number];
+
+export const TESTIMONIALS_VARIANTS = ["cards", "featured-quote"] as const;
+
+export type TestimonialsVariant = (typeof TESTIMONIALS_VARIANTS)[number];
+
+export const CTA_VARIANTS = ["simple", "banner", "image-background"] as const;
+
+export type CtaVariant = (typeof CTA_VARIANTS)[number];
+
+export const CONTACT_VARIANTS = ["simple", "split", "map-right"] as const;
+
+export type ContactVariant = (typeof CONTACT_VARIANTS)[number];
+
+export const FOOTER_VARIANTS = ["basic"] as const;
+
+export type FooterVariant = (typeof FOOTER_VARIANTS)[number];
+
+export interface ThemeConfig {
+  style: DesignStyle;
+  /** Page / base surface */
+  primaryColor: string;
+  /** Main text and contrast panels */
+  secondaryColor: string;
+  /** Highlights, CTAs, kickers */
+  accentColor: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  type: "image" | "video";
+  url: string;
+  alt: string;
+}
+
+export interface HeroProps {
+  headline: string;
+  subheadline?: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+}
+
+export interface AboutProps {
+  heading?: string;
+  body: string;
+}
+
+export interface ServiceItem {
+  name: string;
+  description?: string;
+  price?: string;
+}
+
+export interface ServicesProps {
+  heading?: string;
+  items: ServiceItem[];
+}
+
+export interface PricingItem {
+  name: string;
+  price: string;
+  description?: string;
+  features?: string[];
+}
+
+export interface PricingProps {
+  heading?: string;
+  items: PricingItem[];
+}
+
+export interface GalleryProps {
+  heading?: string;
+}
+
+export interface TestimonialItem {
+  quote: string;
+  name: string;
+  role?: string;
+}
+
+export interface TestimonialsProps {
+  heading?: string;
+  items: TestimonialItem[];
+}
+
+export interface CtaProps {
+  heading: string;
+  body?: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+}
+
+export interface ContactProps {
+  heading?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  hours?: string;
+  mapEmbedUrl?: string;
+}
+
+export interface FooterProps {
+  tagline?: string;
+  copyright?: string;
+}
+
+interface SectionBase {
+  id: string;
+  mediaIds?: string[];
+}
+
+export interface HeroSectionConfig extends SectionBase {
+  type: "hero";
+  variant: HeroVariant;
+  props: HeroProps;
+}
+
+export interface AboutSectionConfig extends SectionBase {
+  type: "about";
+  variant: AboutVariant;
+  props: AboutProps;
+}
+
+export interface ServicesSectionConfig extends SectionBase {
+  type: "services";
+  variant: ServicesVariant;
+  props: ServicesProps;
+}
+
+export interface PricingSectionConfig extends SectionBase {
+  type: "pricing";
+  variant: PricingVariant;
+  props: PricingProps;
+}
+
+export interface GallerySectionConfig extends SectionBase {
+  type: "gallery";
+  variant: GalleryVariant;
+  props: GalleryProps;
+}
+
+export interface TestimonialsSectionConfig extends SectionBase {
+  type: "testimonials";
+  variant: TestimonialsVariant;
+  props: TestimonialsProps;
+}
+
+export interface CtaSectionConfig extends SectionBase {
+  type: "cta";
+  variant: CtaVariant;
+  props: CtaProps;
+}
+
+export interface ContactSectionConfig extends SectionBase {
+  type: "contact";
+  variant: ContactVariant;
+  props: ContactProps;
+}
+
+export interface FooterSectionConfig extends SectionBase {
+  type: "footer";
+  variant: FooterVariant;
+  props: FooterProps;
+}
+
+export type SiteSection =
+  | HeroSectionConfig
+  | AboutSectionConfig
+  | ServicesSectionConfig
+  | PricingSectionConfig
+  | GallerySectionConfig
+  | TestimonialsSectionConfig
+  | CtaSectionConfig
+  | ContactSectionConfig
+  | FooterSectionConfig;
+
+export interface WebsiteConfig {
+  siteName: string;
+  theme: ThemeConfig;
+  sections: SiteSection[];
+}
+
+================================================================================
+FILE: frontend/renderer/componentMap.ts
+================================================================================
+import type { ComponentType } from "react";
+import { AboutSection } from "@/components/site-sections/AboutSection";
+import { ContactSection } from "@/components/site-sections/ContactSection";
+import { CTASection } from "@/components/site-sections/CTASection";
+import { FooterSection } from "@/components/site-sections/FooterSection";
+import { GallerySection } from "@/components/site-sections/GallerySection";
+import { HeroSection } from "@/components/site-sections/HeroSection";
+import { PricingSection } from "@/components/site-sections/PricingSection";
+import { ServicesSection } from "@/components/site-sections/ServicesSection";
+import { TestimonialsSection } from "@/components/site-sections/TestimonialsSection";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+import type { SectionType } from "@/lib/types/website-config";
+
+/**
+ * Central mapping from stable catalog IDs to React components.
+ * This is the only place section type IDs are bound to React files.
+ * AI must choose IDs such as `gallery`, never filenames such as `GallerySection.tsx`.
+ */
+export const componentMap: Record<
+  SectionType,
+  ComponentType<SectionComponentProps>
+> = {
+  hero: HeroSection as ComponentType<SectionComponentProps>,
+  about: AboutSection as ComponentType<SectionComponentProps>,
+  services: ServicesSection as ComponentType<SectionComponentProps>,
+  pricing: PricingSection as ComponentType<SectionComponentProps>,
+  gallery: GallerySection as ComponentType<SectionComponentProps>,
+  testimonials: TestimonialsSection as ComponentType<SectionComponentProps>,
+  cta: CTASection as ComponentType<SectionComponentProps>,
+  contact: ContactSection as ComponentType<SectionComponentProps>,
+  footer: FooterSection as ComponentType<SectionComponentProps>,
+};
+
+================================================================================
+FILE: frontend/renderer/SiteRenderer.tsx
+================================================================================
+import type { CSSProperties } from "react";
+import { componentMap } from "@/renderer/componentMap";
+import { resolveMedia } from "@/lib/media";
+import type { MediaAsset, WebsiteConfig } from "@/lib/types/website-config";
+
+/** Inputs required to render a generated site from structured data. */
+export interface SiteRendererProps {
+  config: WebsiteConfig;
+  mediaById: Record<string, MediaAsset>;
+}
+
+/**
+ * Maps each `WebsiteConfig` section to a catalog React component.
+ * Unknown section types are skipped so invalid AI output cannot crash the page.
+ */
+export function SiteRenderer({ config, mediaById }: SiteRendererProps) {
+  const { theme } = config;
+  const secondaryColor = theme.secondaryColor ?? "#F4EFE7";
+
+  return (
+    <div
+      className="min-h-screen"
+      data-site={config.siteName}
+      data-style={theme.style}
+      style={
+        {
+          backgroundColor: theme.primaryColor,
+          color: secondaryColor,
+          "--site-primary": theme.primaryColor,
+          "--site-secondary": secondaryColor,
+          "--site-accent": theme.accentColor,
+        } as CSSProperties
+      }
+    >
+      {config.sections.map((section) => {
+        const Component = componentMap[section.type];
+
+        if (!Component) {
+          return null;
+        }
+
+        return (
+          <Component
+            key={section.id}
+            {...section}
+            media={resolveMedia(section.mediaIds, mediaById)}
+            theme={theme}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/section-props.ts
+================================================================================
+import type {
+  MediaAsset,
+  SiteSection,
+  ThemeConfig,
+} from "@/lib/types/website-config";
+
+/** Shared contract passed from `SiteRenderer` into every catalog section. */
+export type SectionComponentProps<T extends SiteSection = SiteSection> = T & {
+  media: MediaAsset[];
+  theme: ThemeConfig;
+};
+
+================================================================================
+FILE: frontend/components/site-sections/SectionHeading.tsx
+================================================================================
+export function SectionHeading({
+  kicker,
+  heading,
+}: {
+  kicker: string;
+  heading: string;
+}) {
+  return (
+    <div className="mb-14 text-center">
+      <p className="mb-3 text-xs uppercase tracking-[0.35em] text-[var(--site-accent)]">
+        {kicker}
+      </p>
+      <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--site-secondary)] sm:text-5xl">
+        {heading}
+      </h2>
+    </div>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/MediaImage.tsx
+================================================================================
+export function MediaImage({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+}) {
+  return (
+    // Demo media uses remote URLs; next/image host config comes later with uploads.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} className={className} />
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/HeroSection.tsx
+================================================================================
+import type { HeroSectionConfig } from "@/lib/types/website-config";
+import { firstImage, firstVideo } from "@/lib/media";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+
+function HeroCopy({
+  headline,
+  subheadline,
+  ctaLabel,
+  ctaHref,
+  align = "center",
+}: {
+  headline: string;
+  subheadline?: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+  align?: "center" | "left";
+}) {
+  return (
+    <div className={align === "center" ? "mx-auto max-w-3xl text-center" : "max-w-xl text-left"}>
+      <h1 className="font-[family-name:var(--font-display)] text-4xl leading-tight text-[var(--site-secondary)] sm:text-5xl lg:text-7xl">
+        {headline}
+      </h1>
+      {subheadline ? (
+        <p
+          className={`mt-6 text-base leading-relaxed text-[var(--site-secondary)]/70 sm:text-lg ${
+            align === "center" ? "mx-auto max-w-xl" : ""
+          }`}
+        >
+          {subheadline}
+        </p>
+      ) : null}
+      {ctaLabel && ctaHref ? (
+        <a
+          href={ctaHref}
+          className="mt-10 inline-flex border border-[var(--site-accent)] px-8 py-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--site-accent)] transition hover:bg-[var(--site-accent)] hover:text-[var(--site-primary)]"
+        >
+          {ctaLabel}
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+function CoverImage({ src, alt }: { src: string; alt: string }) {
+  return (
+    // Phase 1 uses a plain img so we do not add remote image-host config yet.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-cover" />
+  );
+}
+
+export function HeroSection({
+  id,
+  variant,
+  props,
+  media,
+}: SectionComponentProps<HeroSectionConfig>) {
+  const image = firstImage(media);
+  const video = firstVideo(media);
+  const ctaHref = props.ctaLabel ? (props.ctaHref ?? "#services_01") : undefined;
+  const isSplit = variant === "split-left" || variant === "split-right";
+
+  const copy = (
+    <HeroCopy
+      headline={props.headline}
+      subheadline={props.subheadline}
+      ctaLabel={props.ctaLabel}
+      ctaHref={ctaHref}
+      align={isSplit ? "left" : "center"}
+    />
+  );
+
+  if (isSplit) {
+    const imageColumn = (
+      <div className="relative min-h-[320px] md:min-h-[640px]">
+        {image ? <CoverImage src={image.url} alt={image.alt} /> : <div className="absolute inset-0 bg-[#1c1c1c]" />}
+      </div>
+    );
+    const textColumn = <div className="flex items-center px-8 py-16 md:px-16">{copy}</div>;
+
+    return (
+      <section id={id} className="grid min-h-[70vh] md:grid-cols-2">
+        {variant === "split-left" ? imageColumn : textColumn}
+        {variant === "split-left" ? textColumn : imageColumn}
+      </section>
+    );
+  }
+
+  const isFullscreen = variant === "fullscreen-image" || variant === "video-background";
+
+  return (
+    <section
+      id={id}
+      className={`relative flex items-center justify-center overflow-hidden px-6 ${
+        isFullscreen ? "min-h-screen" : "min-h-[70vh] py-24"
+      }`}
+    >
+      {variant === "video-background" && video ? (
+        <video
+          className="absolute inset-0 h-full w-full object-cover"
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster={image?.url}
+          aria-label={video.alt}
+        >
+          <source src={video.url} />
+        </video>
+      ) : image ? (
+        <CoverImage src={image.url} alt={image.alt} />
+      ) : null}
+
+      <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-[var(--site-primary)]" />
+      <div className="relative z-10 w-full max-w-5xl">{copy}</div>
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/AboutSection.tsx
+================================================================================
+import type { AboutSectionConfig } from "@/lib/types/website-config";
+import { firstImage } from "@/lib/media";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+import { MediaImage } from "@/components/site-sections/MediaImage";
+import { SectionHeading } from "@/components/site-sections/SectionHeading";
+
+function AboutCopy({ heading, body }: { heading: string; body: string }) {
+  return (
+    <div>
+      <p className="mb-3 text-xs uppercase tracking-[0.35em] text-[var(--site-accent)]">
+        About
+      </p>
+      <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--site-secondary)] sm:text-4xl">
+        {heading}
+      </h2>
+      <p className="mt-6 whitespace-pre-line text-base leading-relaxed text-[#cfc9bb]">
+        {body}
+      </p>
+    </div>
+  );
+}
+
+export function AboutSection({
+  id,
+  variant,
+  props,
+  media,
+}: SectionComponentProps<AboutSectionConfig>) {
+  const heading = props.heading ?? "Our Story";
+  const image = firstImage(media);
+
+  if (variant === "text-only") {
+    return (
+      <section id={id} className="mx-auto max-w-3xl px-6 py-24">
+        <SectionHeading kicker="About" heading={heading} />
+        <p className="whitespace-pre-line text-center text-base leading-relaxed text-[#cfc9bb] sm:text-lg">
+          {props.body}
+        </p>
+      </section>
+    );
+  }
+
+  const imageColumn = image ? (
+    <MediaImage
+      src={image.url}
+      alt={image.alt}
+      className="h-full min-h-[280px] w-full object-cover"
+    />
+  ) : (
+    <div className="min-h-[280px] bg-white/5" />
+  );
+
+  const textColumn = (
+    <div className="flex items-center px-6 py-12 md:px-12">
+      <AboutCopy heading={heading} body={props.body} />
+    </div>
+  );
+
+  return (
+    <section id={id} className="mx-auto grid max-w-6xl items-stretch py-24 md:grid-cols-2">
+      {variant === "image-left" ? imageColumn : textColumn}
+      {variant === "image-left" ? textColumn : imageColumn}
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/ServicesSection.tsx
+================================================================================
+import type { ServicesSectionConfig } from "@/lib/types/website-config";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+
+function SectionHeading({ heading }: { heading: string }) {
+  return (
+    <div className="mb-14 text-center">
+      <p className="mb-3 text-xs uppercase tracking-[0.35em] text-[var(--site-accent)]">
+        Offerings
+      </p>
+      <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--site-secondary)] sm:text-5xl">
+        {heading}
+      </h2>
+    </div>
+  );
+}
+
+export function ServicesSection({
+  id,
+  variant,
+  props,
+}: SectionComponentProps<ServicesSectionConfig>) {
+  const heading = props.heading ?? "Services";
+  const items = props.items ?? [];
+
+  if (variant === "list") {
+    return (
+      <section id={id} className="mx-auto max-w-4xl px-6 py-24">
+        <SectionHeading heading={heading} />
+        <ul className="divide-y divide-white/10 border-y border-white/10">
+          {items.map((item) => (
+            <li
+              key={item.name}
+              className="flex flex-col gap-2 py-8 sm:flex-row sm:items-baseline sm:justify-between"
+            >
+              <div>
+                <h3 className="text-xl text-[var(--site-secondary)]">{item.name}</h3>
+                {item.description ? (
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#cfc9bb]">
+                    {item.description}
+                  </p>
+                ) : null}
+              </div>
+              {item.price ? (
+                <p className="text-sm tracking-[0.18em] text-[var(--site-accent)]">
+                  {item.price}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  if (variant === "icon-grid") {
+    return (
+      <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+        <SectionHeading heading={heading} />
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((item) => (
+            <article key={item.name} className="text-center">
+              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center border border-[var(--site-accent)] text-lg tracking-[0.2em] text-[var(--site-accent)]">
+                {item.name.slice(0, 1)}
+              </div>
+              <h3 className="text-xl text-[var(--site-secondary)]">{item.name}</h3>
+              {item.description ? (
+                <p className="mt-3 text-sm leading-relaxed text-[#cfc9bb]">{item.description}</p>
+              ) : null}
+              {item.price ? (
+                <p className="mt-4 text-sm text-[var(--site-accent)]">{item.price}</p>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+      <SectionHeading heading={heading} />
+      <div className="grid gap-6 md:grid-cols-3">
+        {items.map((item) => (
+          <article
+            key={item.name}
+            className="border border-white/10 bg-white/5 p-8 transition hover:border-[var(--site-accent)]"
+          >
+            <h3 className="font-[family-name:var(--font-display)] text-2xl text-[var(--site-secondary)]">
+              {item.name}
+            </h3>
+            {item.description ? (
+              <p className="mt-4 text-sm leading-relaxed text-[#cfc9bb]">{item.description}</p>
+            ) : null}
+            {item.price ? (
+              <p className="mt-8 text-sm uppercase tracking-[0.18em] text-[var(--site-accent)]">
+                {item.price}
+              </p>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/PricingSection.tsx
+================================================================================
+import type { PricingSectionConfig } from "@/lib/types/website-config";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+import { SectionHeading } from "@/components/site-sections/SectionHeading";
+
+export function PricingSection({
+  id,
+  variant,
+  props,
+}: SectionComponentProps<PricingSectionConfig>) {
+  const heading = props.heading ?? "Pricing";
+  const items = props.items ?? [];
+
+  if (variant === "simple-list") {
+    return (
+      <section id={id} className="mx-auto max-w-3xl px-6 py-24">
+        <SectionHeading kicker="Pricing" heading={heading} />
+        <ul className="divide-y divide-white/10 border-y border-white/10">
+          {items.map((item) => (
+            <li key={item.name} className="flex items-baseline justify-between gap-6 py-6">
+              <div>
+                <h3 className="text-lg text-[var(--site-secondary)]">{item.name}</h3>
+                {item.description ? (
+                  <p className="mt-1 text-sm text-[#cfc9bb]">{item.description}</p>
+                ) : null}
+              </div>
+              <p className="shrink-0 text-sm tracking-[0.18em] text-[var(--site-accent)]">
+                {item.price}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  return (
+    <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+      <SectionHeading kicker="Pricing" heading={heading} />
+      <div className="grid gap-6 md:grid-cols-3">
+        {items.map((item) => (
+          <article
+            key={item.name}
+            className="border border-white/10 bg-white/5 p-8 text-center"
+          >
+            <h3 className="font-[family-name:var(--font-display)] text-2xl text-[var(--site-secondary)]">
+              {item.name}
+            </h3>
+            <p className="mt-4 text-3xl text-[var(--site-accent)]">{item.price}</p>
+            {item.description ? (
+              <p className="mt-4 text-sm text-[#cfc9bb]">{item.description}</p>
+            ) : null}
+            {item.features && item.features.length > 0 ? (
+              <ul className="mt-8 space-y-2 text-sm text-[var(--site-secondary)]/70">
+                {item.features.map((feature) => (
+                  <li key={feature}>{feature}</li>
+                ))}
+              </ul>
+            ) : null}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/GallerySection.tsx
+================================================================================
+import type { GallerySectionConfig, MediaAsset } from "@/lib/types/website-config";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+
+function GalleryImage({ asset, className }: { asset: MediaAsset; className?: string }) {
+  return (
+    // Phase 1 uses a plain img so we do not add remote image-host config yet.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={asset.url} alt={asset.alt} className={className} />
+  );
+}
+
+function GalleryHeading({ heading }: { heading: string }) {
+  return (
+    <div className="mb-14 text-center">
+      <p className="mb-3 text-xs uppercase tracking-[0.35em] text-[var(--site-accent)]">
+        Gallery
+      </p>
+      <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--site-secondary)] sm:text-5xl">
+        {heading}
+      </h2>
+    </div>
+  );
+}
+
+export function GallerySection({
+  id,
+  variant,
+  props,
+  media,
+}: SectionComponentProps<GallerySectionConfig>) {
+  const heading = props.heading ?? "Gallery";
+  const images = media.filter((asset) => asset.type === "image");
+
+  if (images.length === 0) {
+    return null;
+  }
+
+  if (variant === "featured") {
+    const [featured, ...rest] = images;
+
+    return (
+      <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+        <GalleryHeading heading={heading} />
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="md:col-span-2 md:row-span-2">
+            <GalleryImage
+              asset={featured}
+              className="h-full min-h-[280px] w-full object-cover md:min-h-[520px]"
+            />
+          </div>
+          {rest.map((asset) => (
+            <GalleryImage
+              key={asset.id}
+              asset={asset}
+              className="h-48 w-full object-cover md:h-full"
+            />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (variant === "masonry") {
+    return (
+      <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+        <GalleryHeading heading={heading} />
+        <div className="columns-1 gap-4 sm:columns-2">
+          {images.map((asset, index) => (
+            <GalleryImage
+              key={asset.id}
+              asset={asset}
+              className={`mb-4 w-full object-cover ${index % 2 === 0 ? "aspect-[3/4]" : "aspect-[4/3]"}`}
+            />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+      <GalleryHeading heading={heading} />
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+        {images.map((asset) => (
+          <GalleryImage
+            key={asset.id}
+            asset={asset}
+            className="aspect-square w-full object-cover"
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/TestimonialsSection.tsx
+================================================================================
+import type { TestimonialsSectionConfig } from "@/lib/types/website-config";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+import { SectionHeading } from "@/components/site-sections/SectionHeading";
+
+export function TestimonialsSection({
+  id,
+  variant,
+  props,
+}: SectionComponentProps<TestimonialsSectionConfig>) {
+  const heading = props.heading ?? "Testimonials";
+  const items = props.items ?? [];
+
+  if (items.length === 0) {
+    return null;
+  }
+
+  if (variant === "featured-quote") {
+    const [featured, ...rest] = items;
+
+    return (
+      <section id={id} className="mx-auto max-w-4xl px-6 py-24 text-center">
+        <SectionHeading kicker="Testimonials" heading={heading} />
+        <blockquote>
+          <p className="font-[family-name:var(--font-display)] text-2xl leading-relaxed text-[var(--site-secondary)] sm:text-4xl">
+            “{featured.quote}”
+          </p>
+          <footer className="mt-8 text-sm uppercase tracking-[0.2em] text-[var(--site-accent)]">
+            {featured.name}
+            {featured.role ? ` — ${featured.role}` : ""}
+          </footer>
+        </blockquote>
+        {rest.length > 0 ? (
+          <div className="mt-16 grid gap-8 text-left sm:grid-cols-2">
+            {rest.map((item) => (
+              <blockquote key={item.name} className="border-t border-white/10 pt-6">
+                <p className="text-sm leading-relaxed text-[#cfc9bb]">“{item.quote}”</p>
+                <footer className="mt-4 text-xs uppercase tracking-[0.18em] text-[var(--site-accent)]">
+                  {item.name}
+                </footer>
+              </blockquote>
+            ))}
+          </div>
+        ) : null}
+      </section>
+    );
+  }
+
+  return (
+    <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+      <SectionHeading kicker="Testimonials" heading={heading} />
+      <div className="grid gap-6 md:grid-cols-3">
+        {items.map((item) => (
+          <blockquote key={item.name} className="border border-white/10 bg-white/5 p-8">
+            <p className="text-base leading-relaxed text-[var(--site-secondary)]">“{item.quote}”</p>
+            <footer className="mt-6 text-xs uppercase tracking-[0.18em] text-[var(--site-accent)]">
+              {item.name}
+              {item.role ? ` · ${item.role}` : ""}
+            </footer>
+          </blockquote>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/CTASection.tsx
+================================================================================
+import type { CtaSectionConfig } from "@/lib/types/website-config";
+import { firstImage } from "@/lib/media";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+import { MediaImage } from "@/components/site-sections/MediaImage";
+
+function CtaContent({
+  heading,
+  body,
+  ctaLabel,
+  ctaHref,
+  align = "center",
+}: {
+  heading: string;
+  body?: string;
+  ctaLabel?: string;
+  ctaHref?: string;
+  align?: "center" | "left";
+}) {
+  return (
+    <div className={align === "center" ? "mx-auto max-w-2xl text-center" : "max-w-xl"}>
+      <h2 className="font-[family-name:var(--font-display)] text-3xl text-[var(--site-secondary)] sm:text-5xl">
+        {heading}
+      </h2>
+      {body ? <p className="mt-4 text-base leading-relaxed text-[var(--site-secondary)]/70">{body}</p> : null}
+      {ctaLabel && ctaHref ? (
+        <a
+          href={ctaHref}
+          className="mt-8 inline-flex border border-[var(--site-accent)] px-8 py-3 text-xs font-semibold uppercase tracking-[0.22em] text-[var(--site-accent)] transition hover:bg-[var(--site-accent)] hover:text-[var(--site-primary)]"
+        >
+          {ctaLabel}
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
+export function CTASection({
+  id,
+  variant,
+  props,
+  media,
+}: SectionComponentProps<CtaSectionConfig>) {
+  const ctaHref = props.ctaHref ?? "#contact_01";
+  const image = firstImage(media);
+
+  if (variant === "banner") {
+    return (
+      <section id={id} className="px-6 py-10">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 border border-[var(--site-accent)] px-8 py-10 md:flex-row">
+          <CtaContent
+            heading={props.heading}
+            body={props.body}
+            ctaLabel={props.ctaLabel}
+            ctaHref={ctaHref}
+            align="left"
+          />
+        </div>
+      </section>
+    );
+  }
+
+  if (variant === "image-background") {
+    return (
+      <section id={id} className="relative overflow-hidden px-6 py-28">
+        {image ? (
+          <MediaImage
+            src={image.url}
+            alt={image.alt}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : null}
+        <div className="absolute inset-0 bg-black/60" />
+        <div className="relative z-10">
+          <CtaContent
+            heading={props.heading}
+            body={props.body}
+            ctaLabel={props.ctaLabel}
+            ctaHref={ctaHref}
+          />
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section id={id} className="px-6 py-24">
+      <CtaContent
+        heading={props.heading}
+        body={props.body}
+        ctaLabel={props.ctaLabel}
+        ctaHref={ctaHref}
+      />
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/ContactSection.tsx
+================================================================================
+import type { ContactSectionConfig } from "@/lib/types/website-config";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+import { SectionHeading } from "@/components/site-sections/SectionHeading";
+
+function ContactDetails({
+  address,
+  phone,
+  email,
+  hours,
+}: {
+  address?: string;
+  phone?: string;
+  email?: string;
+  hours?: string;
+}) {
+  return (
+    <dl className="space-y-5 text-sm leading-relaxed text-[#cfc9bb]">
+      {address ? (
+        <div>
+          <dt className="text-xs uppercase tracking-[0.2em] text-[var(--site-accent)]">Address</dt>
+          <dd className="mt-2 whitespace-pre-line text-[var(--site-secondary)]">{address}</dd>
+        </div>
+      ) : null}
+      {phone ? (
+        <div>
+          <dt className="text-xs uppercase tracking-[0.2em] text-[var(--site-accent)]">Phone</dt>
+          <dd className="mt-2">
+            <a href={`tel:${phone}`} className="text-[var(--site-secondary)]">
+              {phone}
+            </a>
+          </dd>
+        </div>
+      ) : null}
+      {email ? (
+        <div>
+          <dt className="text-xs uppercase tracking-[0.2em] text-[var(--site-accent)]">Email</dt>
+          <dd className="mt-2">
+            <a href={`mailto:${email}`} className="text-[var(--site-secondary)]">
+              {email}
+            </a>
+          </dd>
+        </div>
+      ) : null}
+      {hours ? (
+        <div>
+          <dt className="text-xs uppercase tracking-[0.2em] text-[var(--site-accent)]">Hours</dt>
+          <dd className="mt-2 whitespace-pre-line text-[var(--site-secondary)]">{hours}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+export function ContactSection({
+  id,
+  variant,
+  props,
+}: SectionComponentProps<ContactSectionConfig>) {
+  const heading = props.heading ?? "Contact";
+  const details = (
+    <ContactDetails
+      address={props.address}
+      phone={props.phone}
+      email={props.email}
+      hours={props.hours}
+    />
+  );
+
+  if (variant === "map-right") {
+    return (
+      <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+        <SectionHeading kicker="Visit" heading={heading} />
+        <div className="grid gap-8 md:grid-cols-2">
+          {details}
+          {props.mapEmbedUrl ? (
+            <iframe
+              title="Location map"
+              src={props.mapEmbedUrl}
+              className="min-h-[320px] w-full border-0 bg-white/5"
+              loading="lazy"
+            />
+          ) : (
+            <div className="flex min-h-[320px] items-center justify-center bg-white/5 text-sm text-[#cfc9bb]">
+              Map unavailable
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (variant === "split") {
+    return (
+      <section id={id} className="mx-auto max-w-6xl px-6 py-24">
+        <SectionHeading kicker="Visit" heading={heading} />
+        <div className="grid gap-12 md:grid-cols-2">
+          {details}
+          {props.email ? (
+            <form action={`mailto:${props.email}`} method="post" encType="text/plain" className="space-y-4">
+              <label className="block text-xs uppercase tracking-[0.2em] text-[var(--site-accent)]">
+                Name
+                <input
+                  name="name"
+                  className="mt-2 w-full border border-white/15 bg-transparent px-4 py-3 text-sm text-[var(--site-secondary)]"
+                />
+              </label>
+              <label className="block text-xs uppercase tracking-[0.2em] text-[var(--site-accent)]">
+                Message
+                <textarea
+                  name="message"
+                  rows={5}
+                  className="mt-2 w-full border border-white/15 bg-transparent px-4 py-3 text-sm text-[var(--site-secondary)]"
+                />
+              </label>
+              <button
+                type="submit"
+                className="border border-[var(--site-accent)] px-6 py-3 text-xs uppercase tracking-[0.22em] text-[var(--site-accent)]"
+              >
+                Send
+              </button>
+            </form>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section id={id} className="mx-auto max-w-xl px-6 py-24 text-center">
+      <SectionHeading kicker="Visit" heading={heading} />
+      <div className="text-left sm:text-center">
+        <ContactDetails
+          address={props.address}
+          phone={props.phone}
+          email={props.email}
+          hours={props.hours}
+        />
+      </div>
+    </section>
+  );
+}
+
+================================================================================
+FILE: frontend/components/site-sections/FooterSection.tsx
+================================================================================
+import type { FooterSectionConfig } from "@/lib/types/website-config";
+import type { SectionComponentProps } from "@/components/site-sections/section-props";
+
+export function FooterSection({
+  id,
+  props,
+}: SectionComponentProps<FooterSectionConfig>) {
+  const year = new Date().getFullYear();
+
+  return (
+    <footer id={id} className="border-t border-white/10 px-6 py-12">
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 text-center">
+        {props.tagline ? (
+          <p className="font-[family-name:var(--font-display)] text-xl text-[var(--site-secondary)]">
+            {props.tagline}
+          </p>
+        ) : null}
+        <p className="text-xs text-[var(--site-secondary)]/55">
+          {props.copyright ?? `© ${year}`}
+        </p>
+      </div>
+    </footer>
+  );
+}
+
+================================================================================
+FILE: frontend/lib/owner/wizard-options.ts (style palettes + inspiration)
+================================================================================
+import type { DesignStyle, SectionType } from "@/lib/types/website-config";
+import { SECTION_TYPES } from "@/lib/types/website-config";
+
+export interface InspirationOption {
+  id: string;
+  title: string;
+  blurb: string;
+  style: DesignStyle;
+  hint: string;
+  /** CSS gradient for style swatch (no tenant photos). */
+  swatch: string;
+  accent: string;
+}
+
+export interface SectionOption {
+  type: SectionType;
+  label: string;
+  description: string;
+  required?: boolean;
+}
+
+/** Style directions — abstract swatches, not business photos. */
+export const INSPIRATION_OPTIONS: InspirationOption[] = [
+  {
+    id: "luxury",
+    title: "Luxury",
+    blurb: "Dark, refined, premium",
+    style: "luxury",
+    hint: "Dark backgrounds, gold accents, spare copy — like a high-end local shop.",
+    swatch: "linear-gradient(145deg, #111111 0%, #2a2a2a 55%, #c9a45c 160%)",
+    accent: "#92400e",
+  },
+  {
+    id: "minimal",
+    title: "Minimal",
+    blurb: "Airy, calm, editorial",
+    style: "minimal",
+    hint: "Light neutrals, lots of space, short understated lines.",
+    swatch: "linear-gradient(145deg, #f8f7f4 0%, #e8e4dc 50%, #9a9488 140%)",
+    accent: "#44403c",
+  },
+  {
+    id: "professional",
+    title: "Professional",
+    blurb: "Trustworthy, clear, local",
+    style: "professional",
+    hint: "Straightforward local-business layout: clear sections, plain trustworthy tone.",
+    swatch: "linear-gradient(145deg, #0f172a 0%, #1e3a5f 55%, #94a3b8 140%)",
+    accent: "#1e3a5f",
+  },
+  {
+    id: "modern",
+    title: "Modern",
+    blurb: "Bold, simple, product-first",
+    style: "modern",
+    hint: "Clean modern shop: strong headings, short lines, no fluff.",
+    swatch: "linear-gradient(145deg, #0f766e 0%, #134e4a 45%, #99f6e4 150%)",
+    accent: "#0f766e",
+  },
+];
+
+export const SECTION_OPTIONS: SectionOption[] = [
+  {
+    type: "hero",
+    label: "Hero",
+    description: "Full-width opening with headline and CTA",
+    required: true,
+  },
+  {
+    type: "about",
+    label: "About",
+    description: "Your story and what makes you different",
+  },
+  {
+    type: "services",
+    label: "Services",
+    description: "List of offerings with short descriptions",
+  },
+  {
+    type: "pricing",
+    label: "Pricing",
+    description: "Packages or menu-style prices",
+  },
+  {
+    type: "gallery",
+    label: "Gallery",
+    description: "Photo grid of your work or space",
+  },
+  {
+    type: "testimonials",
+    label: "Testimonials",
+    description: "Customer quotes and social proof",
+  },
+  {
+    type: "cta",
+    label: "Call to action",
+    description: "Strong mid-page push to book or visit",
+  },
+  {
+    type: "contact",
+    label: "Contact",
+    description: "Address, phone, hours, and map area",
+  },
+  {
+    type: "footer",
+    label: "Footer",
+    description: "Closing bar with copyright and tagline",
+    required: true,
+  },
+];
+
+export const DEFAULT_SECTION_TYPES: SectionType[] = [
+  "hero",
+  "about",
+  "services",
+  "contact",
+  "footer",
+];
+
+export type BrandColorCount = 1 | 2 | 3;
+
+/** Starter swatches when the owner bumps count up — freely overridable. */
+export const DEFAULT_BRAND_COLORS = ["#171615", "#F4EFE7", "#C4A579"] as const;
+
+export type StylePaletteId =
+  | "noirChampagne"
+  | "atelierIvory"
+  | "heritageForest"
+  | "wineParchment"
+  | "boardroomNavy"
+  | "graphiteSilver"
+  | "olivePaper"
+  | "executiveTeal"
+  | "inkOnBone"
+  | "fogStudio"
+  | "warmAsh"
+  | "monochromeEditorial"
+  | "irisStudio"
+  | "cobaltStudio"
+  | "digitalMint"
+  | "terracottaFuture";
+
+export interface StyleColorPalette {
+  id: StylePaletteId;
+  style: DesignStyle;
+  label: string;
+  /** [background, ink/text, accent] */
+  colors: [string, string, string];
+}
+
+/**
+ * Curated 3-color templates per design style.
+ * Applied on generate unless the owner chooses custom colors.
+ */
+export const STYLE_COLOR_PALETTES: StyleColorPalette[] = [
+  {
+    id: "noirChampagne",
+    style: "luxury",
+    label: "Noir champagne",
+    colors: ["#171615", "#F4EFE7", "#C4A579"],
+  },
+  {
+    id: "atelierIvory",
+    style: "luxury",
+    label: "Atelier ivory",
+    colors: ["#F5F0E7", "#25201C", "#7A5A42"],
+  },
+  {
+    id: "heritageForest",
+    style: "luxury",
+    label: "Heritage forest",
+    colors: ["#142D26", "#F6F1E8", "#C1A46C"],
+  },
+  {
+    id: "wineParchment",
+    style: "luxury",
+    label: "Wine parchment",
+    colors: ["#F5EDE7", "#4C2632", "#8E484E"],
+  },
+  {
+    id: "boardroomNavy",
+    style: "professional",
+    label: "Boardroom navy",
+    colors: ["#F5F7F8", "#172A3A", "#305779"],
+  },
+  {
+    id: "graphiteSilver",
+    style: "professional",
+    label: "Graphite silver",
+    colors: ["#222831", "#F5F3EF", "#AFC1CE"],
+  },
+  {
+    id: "olivePaper",
+    style: "professional",
+    label: "Olive paper",
+    colors: ["#F7F5F0", "#283B33", "#536A58"],
+  },
+  {
+    id: "executiveTeal",
+    style: "professional",
+    label: "Executive teal",
+    colors: ["#0E343D", "#F3F6F5", "#8BC1B2"],
+  },
+  {
+    id: "inkOnBone",
+    style: "minimal",
+    label: "Ink on bone",
+    colors: ["#FAF8F4", "#252421", "#796B59"],
+  },
+  {
+    id: "fogStudio",
+    style: "minimal",
+    label: "Fog studio",
+    colors: ["#EFF0EE", "#303536", "#5C716A"],
+  },
+  {
+    id: "warmAsh",
+    style: "minimal",
+    label: "Warm ash",
+    colors: ["#EAE5DF", "#352F2C", "#755845"],
+  },
+  {
+    id: "monochromeEditorial",
+    style: "minimal",
+    label: "Monochrome editorial",
+    colors: ["#1C1D1E", "#F5F5F1", "#A5A8AA"],
+  },
+  {
+    id: "irisStudio",
+    style: "modern",
+    label: "Iris studio",
+    colors: ["#14131C", "#F8F7FC", "#A998FF"],
+  },
+  {
+    id: "cobaltStudio",
+    style: "modern",
+    label: "Cobalt studio",
+    colors: ["#F7F9FC", "#172B4D", "#4165BD"],
+  },
+  {
+    id: "digitalMint",
+    style: "modern",
+    label: "Digital mint",
+    colors: ["#0D2021", "#EEF9F3", "#63C5A4"],
+  },
+  {
+    id: "terracottaFuture",
+    style: "modern",
+    label: "Terracotta future",
+    colors: ["#F5F1EB", "#282D2A", "#A44935"],
+  },
+];
+
+export function palettesForStyle(style: DesignStyle): StyleColorPalette[] {
+  const matched = STYLE_COLOR_PALETTES.filter((palette) => palette.style === style);
+  return matched.length ? matched : STYLE_COLOR_PALETTES.filter((p) => p.style === "modern");
+}
+
+export function defaultPaletteForStyle(style: DesignStyle): StyleColorPalette {
+  return palettesForStyle(style)[0];
+}
+
+export function getStylePaletteById(id: string): StyleColorPalette | undefined {
+  return STYLE_COLOR_PALETTES.find((palette) => palette.id === id);
+}
+
+export function normalizeHexColor(value: string, fallback = "#111111"): string {
+  const trimmed = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return fallback.toLowerCase();
+}
+
+function hexLuminance(hex: string): number {
+  const raw = normalizeHexColor(hex).slice(1);
+  const r = parseInt(raw.slice(0, 2), 16) / 255;
+  const g = parseInt(raw.slice(2, 4), 16) / 255;
+  const b = parseInt(raw.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Single-color sites still need an accent for highlights/CTAs. */
+export function deriveAccentColor(primary: string): string {
+  return hexLuminance(primary) < 0.45 ? "#c9a45c" : "#111111";
+}
+
+export function deriveSecondaryColor(primary: string): string {
+  return hexLuminance(primary) < 0.45 ? "#f4efe7" : "#171615";
+}
+
+export function normalizeBrandColors(
+  count: BrandColorCount,
+  colors: string[],
+): string[] {
+  const next: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    next.push(
+      normalizeHexColor(
+        colors[i] ?? DEFAULT_BRAND_COLORS[i] ?? "#888888",
+        DEFAULT_BRAND_COLORS[i] ?? "#888888",
+      ),
+    );
+  }
+  return next;
+}
+
+/**
+ * Map 1–3 owner picks onto WebsiteConfig.theme.
+ * Triple (preferred): [background, ink, accent].
+ */
+export function themeColorsFromBrand(colors: string[]): {
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+} {
+  const normalized = colors.map((color, index) =>
+    normalizeHexColor(color, DEFAULT_BRAND_COLORS[index] ?? "#888888"),
+  );
+  if (normalized.length <= 1) {
+    const primaryColor = normalized[0] ?? DEFAULT_BRAND_COLORS[0];
+    return {
+      primaryColor,
+      secondaryColor: deriveSecondaryColor(primaryColor),
+      accentColor: deriveAccentColor(primaryColor),
+    };
+  }
+  if (normalized.length === 2) {
+    return {
+      primaryColor: normalized[0],
+      secondaryColor: deriveSecondaryColor(normalized[0]),
+      accentColor: normalized[1],
+    };
+  }
+  return {
+    primaryColor: normalized[0],
+    secondaryColor: normalized[1],
+    accentColor: normalized[2],
+  };
+}
+
+export function withThemeColors<
+  T extends {
+    theme: {
+      style: string;
+      primaryColor: string;
+      secondaryColor?: string;
+      accentColor: string;
+    };
+  },
+>(config: T, colors: string[]): T {
+  const { primaryColor, secondaryColor, accentColor } =
+    themeColorsFromBrand(colors);
+  return {
+    ...config,
+    theme: {
+      ...config.theme,
+      primaryColor,
+      secondaryColor,
+      accentColor,
+    },
+  };
+}
+
+export function brandColorsLabel(colors: string[]): string {
+  if (colors.length === 1) {
+    return `1 color · ${normalizeHexColor(colors[0])}`;
+  }
+  return `${colors.length} colors · ${colors.map((c) => normalizeHexColor(c)).join(" · ")}`;
+}
+
+export function isSectionType(value: string): value is SectionType {
+  return (SECTION_TYPES as readonly string[]).includes(value);
+}
+
+================================================================================
+END OF EXPORT
+================================================================================

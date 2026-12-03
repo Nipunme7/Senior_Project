@@ -34,3 +34,7 @@ docs/ai-pipeline.md
 docs/database.md
 docs/deployment.md
 .cursor/
+
+# Temporary vendor clones for MIT adaptation (not shipped)
+.tmp-hyperui/
+.tmp-mamba/

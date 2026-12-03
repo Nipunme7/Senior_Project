@@ -15,7 +15,7 @@ const COUNT_OPTIONS: { count: BrandColorCount; label: string }[] = [
 
 const SLOT_LABELS = ["Background", "Ink", "Accent"] as const;
 
-export type ColorMode = "palette" | "custom";
+export type ColorMode = "palette" | "custom" | "ai";
 
 interface BrandColorPickerProps {
   style: DesignStyle;
@@ -23,10 +23,15 @@ interface BrandColorPickerProps {
   paletteId: string;
   count: BrandColorCount;
   colors: string[];
+  aiLabel?: string | null;
+  aiRationale?: string | null;
+  aiBusy?: boolean;
+  aiDisabledReason?: string | null;
   onModeChange: (mode: ColorMode) => void;
   onPaletteChange: (palette: StyleColorPalette) => void;
   onCountChange: (count: BrandColorCount) => void;
   onColorChange: (index: number, color: string) => void;
+  onRequestAiColors?: () => void;
 }
 
 export function BrandColorPicker({
@@ -35,10 +40,15 @@ export function BrandColorPicker({
   paletteId,
   count,
   colors,
+  aiLabel,
+  aiRationale,
+  aiBusy = false,
+  aiDisabledReason = null,
   onModeChange,
   onPaletteChange,
   onCountChange,
   onColorChange,
+  onRequestAiColors,
 }: BrandColorPickerProps) {
   const palettes = palettesForStyle(style);
 
@@ -55,6 +65,17 @@ export function BrandColorPicker({
           }`}
         >
           Style templates
+        </button>
+        <button
+          type="button"
+          onClick={() => onModeChange("ai")}
+          className={`border px-4 py-2 text-sm transition ${
+            mode === "ai"
+              ? "border-[#0f766e] bg-[#f0fdfa] text-[#0f766e]"
+              : "border-[#e2e8f0] bg-white text-slate-700 hover:border-[#cbd5e1]"
+          }`}
+        >
+          AI from photos
         </button>
         <button
           type="button"
@@ -103,7 +124,54 @@ export function BrandColorPicker({
             );
           })}
         </div>
-      ) : (
+      ) : null}
+
+      {mode === "ai" ? (
+        <div className="owner-panel space-y-4">
+          <p className="text-sm owner-body-text">
+            Gemini matches your chosen site look and template first, then uses
+            your reference screenshot or site photos when available — not a
+            blind sample of the loudest colors.
+          </p>
+          {aiDisabledReason ? (
+            <p className="text-sm text-[#b45309]">{aiDisabledReason}</p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onRequestAiColors?.()}
+            disabled={aiBusy || Boolean(aiDisabledReason) || !onRequestAiColors}
+            className="owner-btn-primary disabled:opacity-50"
+          >
+            {aiBusy ? "Suggesting colors…" : "Suggest colors with AI"}
+          </button>
+          {colors.length >= 3 ? (
+            <div className="overflow-hidden border border-[#e2e8f0]">
+              <div className="flex h-16">
+                {colors.slice(0, 3).map((color) => (
+                  <div
+                    key={color}
+                    className="flex-1"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+              <div className="border-t border-[#e2e8f0] px-3 py-3">
+                <p className="text-sm font-medium text-[#0f172a]">
+                  {aiLabel ?? "AI palette"}
+                </p>
+                <p className="mt-1 font-mono text-[10px] tracking-wide text-[#94a3b8]">
+                  {colors.slice(0, 3).join(" · ")}
+                </p>
+                {aiRationale ? (
+                  <p className="mt-2 text-sm owner-muted-text">{aiRationale}</p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {mode === "custom" ? (
         <>
           <div className="flex flex-wrap gap-2">
             {COUNT_OPTIONS.map((option) => {
@@ -158,7 +226,7 @@ export function BrandColorPicker({
             })}
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

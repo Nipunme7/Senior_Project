@@ -61,6 +61,11 @@ export const INSPIRATION_OPTIONS: InspirationOption[] = [
 
 export const SECTION_OPTIONS: SectionOption[] = [
   {
+    type: "navbar",
+    label: "Navbar",
+    description: "Top navigation with brand and links",
+  },
+  {
     type: "hero",
     label: "Hero",
     description: "Full-width opening with headline and CTA",
@@ -109,10 +114,12 @@ export const SECTION_OPTIONS: SectionOption[] = [
   },
 ];
 
+/** Default = story prototype arc (front → offer → about → visit). */
 export const DEFAULT_SECTION_TYPES: SectionType[] = [
+  "navbar",
   "hero",
-  "about",
   "services",
+  "about",
   "contact",
   "footer",
 ];
@@ -350,9 +357,10 @@ export function withThemeColors<
       primaryColor: string;
       secondaryColor?: string;
       accentColor: string;
+      templateId?: string;
     };
   },
->(config: T, colors: string[]): T {
+>(config: T, colors: string[], templateId?: string): T {
   const { primaryColor, secondaryColor, accentColor } =
     themeColorsFromBrand(colors);
   return {
@@ -362,6 +370,7 @@ export function withThemeColors<
       primaryColor,
       secondaryColor,
       accentColor,
+      ...(templateId ? { templateId } : {}),
     },
   };
 }

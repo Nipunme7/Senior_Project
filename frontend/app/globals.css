@@ -18,6 +18,13 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Preview iframe should look like the live site — hide Next.js's N badge. */
+html[data-sitecraft-preview-frame] nextjs-portal,
+html[data-sitecraft-preview-frame] [data-next-badge-root],
+html[data-sitecraft-preview-frame] [data-nextjs-toast] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--owner-bg);
@@ -242,4 +249,652 @@ body {
 .owner-choice-selected {
   border-color: var(--owner-accent);
   box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.12);
+}
+
+/* —— Generated site motion —— */
+
+/*
+ * Live (published + owner device iframes): full-width shell.
+ * Owner builder device iframes supply the logical viewport width.
+ */
+.site-frame {
+  min-height: 100vh;
+  width: 100%;
+}
+
+/*
+ * Full-viewport min height that stays correct inside the tablet+ composition
+ * scale (canvas is 1440px, then transform-scaled). Falls back to 100vh when
+ * the lock is fluid (phone / exact desktop width).
+ */
+.site-min-screen {
+  min-height: var(--site-screen-min, 100vh);
+}
+
+.site-composition-outer {
+  width: 100%;
+  max-width: 100%;
+}
+
+.site-composition-canvas[data-scaled="true"] {
+  /* Contain paint; clipping is owned by .site-composition-clip. */
+  will-change: transform;
+}
+
+.site-frame--studio {
+  background: transparent;
+  min-height: 0;
+}
+
+.site-shell {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+  /* Do not set overflow-x:clip here — in CSS that forces overflow-y to
+     compute as non-visible and clips in-flow mobile nav panels / overlays. */
+  container-type: inline-size;
+  container-name: site;
+}
+
+.site-shell--studio {
+  min-height: 0;
+}
+
+/*
+ * Phone schema (< md / 768) — every generated site follows this:
+ *   - Fluid layout (no 1440 composition scale)
+ *   - Navbar: responsive fluid brand (wraps cleanly, no truncation) + hamburger;
+ *     links and solid CTA live inside the mobile panel
+ *   - Buttons: natural auto-width, 44px+ touch targets, side-by-side when space
+ *     permits and graceful wrapping when narrow; aligned to template
+ *   - Overlay media bands (hero, fullscreen about/services): flow-based CSS grid
+ *     stacking so copy expands the band naturally with zero clipping or overflow
+ *   - Media: optional section.mobileMediaIds; else desktop media
+ *   - Fill crops: 3/4 phone, 16/9 tablet+
+ * Tablet+ shares one scaled 1440 composition (see SiteCompositionLock).
+ */
+
+/* Responsive navbar vertical padding: compact on phone, owner-controlled at md+. */
+.site-nav-pad {
+  padding-top: min(var(--nav-pad-y, 0.85rem), 0.85rem);
+  padding-bottom: min(var(--nav-pad-y, 0.85rem), 0.85rem);
+}
+
+@media (min-width: 768px) {
+  .site-nav-pad {
+    padding-top: var(--nav-pad-y, 1.2rem);
+    padding-bottom: var(--nav-pad-y, 1.2rem);
+  }
+}
+
+/*
+ * Mobile (< 768px): keep overlay and flow copy blocks safely inside their
+ * container instead of applying desktop x/y offset coordinates that can clip
+ * or collide on narrow 320px–430px screens. Template text-align is preserved.
+ */
+/* Overlay copy wrapper: invisible at md+ (absolute x/y inside the band wins). */
+.site-overlay-slot {
+  display: contents;
+}
+
+@media (max-width: 767px) {
+  .site-overlay-copy {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    margin-top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /*
+   * Phone Up↔Down: the copy stays in flow (never clips) but the owner's
+   * 0–100 value (--site-copy-y, set by CopyPlacement) splits the band's free
+   * height above/below it with flex spacers. 50 = centred, 0 = top, 100 = bottom.
+   * When copy fills the band there is no free height, so nothing can overflow.
+   */
+  .site-overlay-slot {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 100%;
+  }
+
+  .site-overlay-slot::before,
+  .site-overlay-slot::after {
+    content: "";
+    flex-shrink: 1;
+    flex-basis: 0px;
+  }
+
+  .site-overlay-slot::before {
+    flex-grow: var(--site-copy-y, 50);
+  }
+
+  .site-overlay-slot::after {
+    flex-grow: calc(100 - var(--site-copy-y, 50));
+  }
+
+  /* Flow copy keeps its in-flow nudge on phone, clamped so it can't collide. */
+  .site-flow-copy {
+    left: auto !important;
+    transform: none !important;
+    margin-top: clamp(-1.25rem, var(--site-flow-shift, 0rem), 3.5rem) !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* Preview-width column for nav + section copy (not full-bleed media).
+   Inline-size container so overlay titles use the same cqw in studio
+   and live — never the full viewport width. */
+.site-rail {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  container-type: inline-size;
+  container-name: site-rail;
+}
+
+/* Split photo+text (About image-left/right). Phone is one column; md+ uses
+   owner imageSize via --site-split-a / --site-split-b. Same in studio & live. */
+@media (min-width: 768px) {
+  .site-split-media {
+    grid-template-columns: minmax(0, var(--site-split-a, 1fr)) minmax(0, var(--site-split-b, 1fr));
+  }
+}
+
+/* Navbar spans the full viewport — Brand/Visit sit on the true edges with
+   horizontal padding. The 64rem copy rail still applies to section text. */
+.site-rail--nav {
+  max-width: none;
+}
+
+/* Split story/photo rows match the navbar edges so copy isn't trapped in a
+   64rem column with a large empty margin on the left. */
+.site-rail--wide {
+  max-width: none;
+}
+
+.site-hero-bleed,
+.site-nav-overlay {
+  max-width: 100%;
+}
+
+/*
+ * Percentage-based media bands — width is always 100%; height follows %.
+ * Tablet+ (md) keeps one composition so laptop and ultrawide match.
+ * Phone can use a separate asset; crop mode uses a phone aspect ratio.
+ */
+.site-media-band {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
+  background: var(--site-primary, #0f172a);
+}
+
+.site-media-band__frame {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.site-media-band__img {
+  width: 100%;
+  max-width: 100%;
+}
+
+.site-media-band__img--single {
+  display: block;
+}
+
+/* Phone letterbox filler only — hidden everywhere unless the phone rule enables it. */
+.site-media-band__backdrop {
+  display: none;
+}
+
+/* Phone-only vs Tablet+ photo swap — strictly exclusive at the 768px split.
+   Phone (< 768px) displays mobileMediaIds when set; Tablet, Laptop, and
+   Desktop (>= 768px) ALWAYS display mediaIds and NEVER show phone-only photos. */
+.site-media-band__img--mobile,
+.site-responsive-img--mobile {
+  display: block;
+}
+
+.site-media-band__img--desktop,
+.site-responsive-img--desktop {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .site-media-band__img--mobile,
+  .site-responsive-img--mobile {
+    display: none;
+  }
+
+  .site-media-band__img--desktop,
+  .site-responsive-img--desktop {
+    display: block;
+  }
+}
+
+/* Full photo — no crop; height = natural % of width (same on every desktop). */
+.site-media-band--show-all .site-media-band__img {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+}
+
+.site-media-band--show-all .site-media-band__veil,
+.site-media-band--show-all .site-media-band__copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/*
+ * Mobile overlay media bands (< 768px):
+ * Use CSS grid stacking so the photo fills the frame (object-cover with the
+ * owner's focal point) while copy stays in normal flow and expands the band
+ * naturally. Prevents short landscape photos from clipping overlaid headings
+ * or buttons (Hero, About fullscreen-image, empty Services band).
+ * Tablet+ keeps exact desktop show-all / fill-frame composition unchanged.
+ */
+@media (max-width: 767px) {
+  .site-media-band[data-has-copy="true"] .site-media-band__frame {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+    aspect-ratio: auto;
+    overflow: hidden;
+  }
+
+  .site-media-band--hero[data-has-copy="true"] .site-media-band__frame {
+    min-height: clamp(26rem, 70svh, 36rem);
+  }
+
+  .site-media-band--band[data-has-copy="true"] .site-media-band__frame {
+    min-height: clamp(18rem, 48svh, 28rem);
+  }
+
+  .site-media-band[data-has-copy="true"] .site-media-band__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Content bands set to show-all (contain) keep the whole photo on phone:
+     no forced crop of product shots (bottles, plates). The frame's min-height
+     still gives the copy room, and the photo is centered inside it. */
+  .site-media-band--band.site-media-band--show-all[data-has-copy="true"] .site-media-band__img {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1;
+    align-self: center;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    object-fit: contain;
+  }
+
+  .site-media-band--band.site-media-band--show-all[data-has-copy="true"] .site-media-band__backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(22px) saturate(1.05);
+    transform: scale(1.2);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .site-media-band--band.site-media-band--show-all[data-has-copy="true"] .site-media-band__img {
+    z-index: 1;
+  }
+
+  .site-media-band[data-has-copy="true"] .site-media-band__copy {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 2.75rem 1.25rem;
+    box-sizing: border-box;
+  }
+
+  .site-media-band--hero[data-has-copy="true"] .site-media-band__copy {
+    padding: 5.5rem 1.25rem 2.75rem;
+  }
+
+  /* Rail fills the cell so the copy slot can place text anywhere in the band. */
+  .site-media-band[data-has-copy="true"] .site-media-band__copy > .site-rail {
+    height: auto;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.site-media-band--show-all .site-media-band__copy {
+  z-index: 2;
+  pointer-events: auto;
+}
+
+/* Optional crop — aspect is % of width so md+ monitors share the same crop. */
+.site-media-band--fill .site-media-band__frame {
+  aspect-ratio: 3 / 4;
+  width: 100%;
+  overflow: hidden;
+}
+
+.site-media-band--fill .site-media-band__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.site-media-band--fill .site-media-band__veil,
+.site-media-band--fill .site-media-band__copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.site-media-band--fill .site-media-band__copy {
+  z-index: 2;
+}
+
+@media (min-width: 768px) {
+  .site-media-band--fill .site-media-band__frame {
+    aspect-ratio: 16 / 9;
+  }
+}
+
+/*
+ * Owner section-height slider on full-bleed bands: width stays 100%, height is
+ * a % of width (same in studio and live). Photo covers the shorter frame.
+ */
+.site-media-band--h .site-media-band__frame {
+  aspect-ratio: var(--site-media-band-aspect);
+  width: 100%;
+  overflow: hidden;
+  min-height: var(--site-media-band-phone-min, 0);
+}
+
+.site-hero-bleed.site-media-band--h {
+  aspect-ratio: var(--site-media-band-aspect);
+  width: 100%;
+  min-height: var(--site-media-band-phone-min, 0);
+}
+
+.site-media-band--h .site-media-band__img,
+.site-media-band--h .site-media-band__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+
+.site-media-band--h .site-media-band__veil,
+.site-media-band--h .site-media-band__copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.site-media-band--h .site-media-band__copy {
+  z-index: 2;
+  pointer-events: auto;
+}
+
+@media (min-width: 768px) {
+  .site-media-band--h .site-media-band__frame,
+  .site-hero-bleed.site-media-band--h {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .site-media-band--h[data-has-copy="true"] .site-media-band__frame {
+    min-height: var(--site-media-band-phone-min);
+    aspect-ratio: var(--site-media-band-aspect);
+  }
+
+  .site-media-band--h.site-media-band--hero[data-has-copy="true"] .site-media-band__frame,
+  .site-media-band--h.site-media-band--band[data-has-copy="true"] .site-media-band__frame {
+    min-height: var(--site-media-band-phone-min);
+  }
+
+  .site-media-band--h.site-media-band--band.site-media-band--show-all[data-has-copy="true"] .site-media-band__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  .site-media-band--h[data-has-copy="true"] .site-media-band__copy {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.site-section-motion {
+  position: relative;
+  overflow: visible;
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  will-change: transform, opacity;
+  transition:
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--site-motion-delay, 0ms);
+}
+
+.site-section-motion[data-visible="true"] {
+  opacity: 1;
+  /* Drop transform when settled so we don't keep extra stacking contexts
+     that let later sections (hero) cover overlay nav. */
+  transform: none;
+}
+
+/* Overlay nav stays above the hero (hero uses negative pull via -mb on nav). */
+.site-nav-overlay {
+  isolation: isolate;
+  overflow: visible;
+}
+
+/* Full-bleed hero → soft handoff into the continuous page background */
+.site-hero-bleed-fade {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1;
+  height: min(28vh, 12rem);
+  background: linear-gradient(180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--site-primary) 45%, transparent) 55%,
+      var(--site-primary) 100%);
+}
+
+@media (min-width: 768px) {
+  .site-hero-bleed-fade {
+    height: min(42vh, 22rem);
+  }
+}
+
+.site-hero-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.site-hero-video-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg,
+      rgba(0, 0, 0, 0.35) 0%,
+      rgba(0, 0, 0, 0.45) 45%,
+      color-mix(in srgb, var(--site-primary) 92%, transparent) 100%);
+}
+
+@keyframes site-ken-slow {
+  from {
+    transform: scale(1);
+  }
+
+  to {
+    transform: scale(1.03);
+  }
+}
+
+.site-hero-video-live {
+  animation: site-ken-slow 34s ease-in-out infinite alternate;
+  filter: saturate(1.04) contrast(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-section-motion {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .site-hero-video-live {
+    animation: none;
+  }
+}
+
+/* —— Studio new-user tutorial (press-to-continue) —— */
+.studio-tutorial-root {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1rem;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.studio-tutorial-scrim {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(15, 23, 42, 0.45);
+  cursor: pointer;
+}
+
+.studio-tutorial-card {
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+  width: min(28rem, 100%);
+  border: 1px solid #99f6e4;
+  background: #ffffff;
+  padding: 1.25rem 1.35rem 1.1rem;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.studio-tutorial-card-enter {
+  animation: studio-tutorial-in 280ms ease-out forwards;
+}
+
+.studio-tutorial-press {
+  animation: studio-tutorial-pulse-text 1.4s ease-in-out infinite;
+}
+
+.studio-tutorial-spotlight {
+  position: relative;
+  z-index: 81;
+  box-shadow:
+    0 0 0 2px #0f766e,
+    0 0 0 6px rgba(15, 118, 110, 0.28);
+  animation: studio-tutorial-ring 1.2s ease-out infinite;
+}
+
+@keyframes studio-tutorial-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes studio-tutorial-pulse-text {
+
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes studio-tutorial-ring {
+  0% {
+    box-shadow:
+      0 0 0 2px #0f766e,
+      0 0 0 6px rgba(15, 118, 110, 0.28);
+  }
+
+  70% {
+    box-shadow:
+      0 0 0 2px #0f766e,
+      0 0 0 14px rgba(15, 118, 110, 0);
+  }
+
+  100% {
+    box-shadow:
+      0 0 0 2px #0f766e,
+      0 0 0 6px rgba(15, 118, 110, 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-tutorial-card-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .studio-tutorial-press,
+  .studio-tutorial-spotlight {
+    animation: none;
+  }
 }

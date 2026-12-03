@@ -8,6 +8,8 @@ nav:
   - Testing: testing.md
   - CI/CD: ci-cd.md
   - Hosting: hosting.md
+  - Template expansion: template-expansion.md
+  - Responsive design requirements: responsive-design-requirements.md
 
 theme:
   name: material
