@@ -253,4 +253,19 @@ describe("section variants", () => {
     expect(getByText("X / Twitter")).toBeInTheDocument();
     unmount();
   });
+
+  it("does not shift split/editorial hero copy off-screen when the slider is unset", () => {
+    const { container, unmount } = renderSections([
+      {
+        id: "hero_01",
+        type: "hero",
+        variant: "split-left",
+        props: { headline: "Stay in column" },
+      },
+    ]);
+    const copy = container.querySelector(".site-flow-copy");
+    expect(copy).toBeTruthy();
+    expect((copy as HTMLElement).style.transform).toBe("translateX(0.00rem)");
+    unmount();
+  });
 });

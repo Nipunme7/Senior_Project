@@ -267,10 +267,7 @@ export function HeroSection({
     variant === "editorial-oversized"
       ? "left"
       : "center";
-  const offsetX = normalizeOffset(
-    props.textOffsetX,
-    fallbackAlign === "left" ? 12 : 50,
-  );
+  const offsetX = normalizeOffset(props.textOffsetX, 50);
   const offsetY = normalizeOffset(props.textOffsetY, 50);
   const defaultAlign = normalizeAlign(props.textAlign, fallbackAlign);
   const headingTextAlign = normalizeAlign(props.headingAlign, defaultAlign);
