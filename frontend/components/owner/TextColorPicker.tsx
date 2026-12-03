@@ -62,10 +62,13 @@ export function TextColorPicker({
   const [hexDraft, setHexDraft] = useState(
     isCustom ? String(current) : theme.accent,
   );
-
-  useEffect(() => {
-    if (isCustom) setHexDraft(String(current));
-  }, [current, isCustom]);
+  const [hexSource, setHexSource] = useState(current);
+  if (isCustom && current !== hexSource) {
+    setHexSource(current);
+    setHexDraft(String(current));
+  } else if (!isCustom && current !== hexSource) {
+    setHexSource(current);
+  }
 
   useEffect(() => {
     if (!open) return;

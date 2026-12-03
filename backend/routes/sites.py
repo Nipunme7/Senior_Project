@@ -10,6 +10,8 @@ from schemas.api import (
     DraftSkeletonResponse,
     EnhanceImageRequest,
     EnhanceImageResponse,
+    PhoneImageRequest,
+    PhoneImageResponse,
     GenerateSiteRequest,
     GenerateSiteResponse,
     PublicSiteResponse,
@@ -30,6 +32,7 @@ from schemas.api import (
     VisualQaResponse,
 )
 from ai.image_enhance import enhance_owner_photo
+from ai.phone_image import generate_phone_photo
 from schemas.website_config import WebsiteConfig
 from services.auth import AuthenticatedUser, get_current_user
 from services.color_recommend import recommend_theme_colors
@@ -338,6 +341,31 @@ async def enhance_image(
         ) from exc
 
     return EnhanceImageResponse(**result)
+
+
+@router.post("/phone-image", response_model=PhoneImageResponse)
+async def phone_image(
+    body: PhoneImageRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> PhoneImageResponse:
+    """
+    Recrop an owner photo to a 9:16 phone frame. Returns a data URL to upload.
+    """
+    _ = user
+    try:
+        result = generate_phone_photo(
+            settings=settings,
+            image_data_url=body.imageDataUrl,
+        )
+    except GeminiError as exc:
+        logger.warning("Gemini phone image failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+
+    return PhoneImageResponse(**result)
 
 
 @router.post("/recommend-focal", response_model=RecommendFocalResponse)

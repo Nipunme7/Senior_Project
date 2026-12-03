@@ -228,7 +228,9 @@ export default function OwnerCreatePage() {
   const editConfigRef = useRef<WebsiteConfig | null>(null);
   const studioStarterCleanedRef = useRef(false);
   const mediaFitMigratedRef = useRef(false);
-  editConfigRef.current = editConfig;
+  useEffect(() => {
+    editConfigRef.current = editConfig;
+  });
 
   /** Drop legacy Home+Visit defaults so Contact is not kept alive by the menu. */
   function starterNavLinks(links: EditableNavLink[]): EditableNavLink[] {
@@ -1603,6 +1605,8 @@ export default function OwnerCreatePage() {
       return;
     }
     editConfigRef.current = next;
+    // One-shot persist of the legacy crop migration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- migrate once
     setEditConfig(next);
   }, [editConfig]);
 
@@ -1625,6 +1629,7 @@ export default function OwnerCreatePage() {
     if (pruned.sections.some((section) => section.type === "contact")) {
       return;
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot starter cleanup
     setNavLinks(cleanLinks);
     editConfigRef.current = pruned;
     setEditConfig(pruned);

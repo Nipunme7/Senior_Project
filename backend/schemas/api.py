@@ -149,6 +149,15 @@ class EnhanceImageResponse(BaseModel):
     imageDataUrl: str
 
 
+class PhoneImageRequest(BaseModel):
+    imageDataUrl: str = Field(min_length=32)
+
+
+class PhoneImageResponse(BaseModel):
+    mimeType: str
+    imageDataUrl: str
+
+
 class RecommendFocalRequest(BaseModel):
     """Recommend object-position for a phone cover crop of one photo."""
 

@@ -30,14 +30,28 @@ export function StudioTutorial({
   onTargetChange,
   hasGuide = true,
 }: StudioTutorialProps) {
-  const [phase, setPhase] = useState<Phase>("off");
+  const [phase, setPhase] = useState<Phase>(() =>
+    typeof window !== "undefined" && readTutorialPreference() === "pending"
+      ? "choice"
+      : "off",
+  );
   const [stepIndex, setStepIndex] = useState(0);
-  const [entered, setEntered] = useState(false);
+  const [forceSeen, setForceSeen] = useState(false);
 
   const onForceOpenConsumedRef = useRef(onForceOpenConsumed);
   const onTargetChangeRef = useRef(onTargetChange);
-  onForceOpenConsumedRef.current = onForceOpenConsumed;
-  onTargetChangeRef.current = onTargetChange;
+  useEffect(() => {
+    onForceOpenConsumedRef.current = onForceOpenConsumed;
+    onTargetChangeRef.current = onTargetChange;
+  });
+
+  if (forceOpen !== forceSeen) {
+    setForceSeen(forceOpen);
+    if (forceOpen) {
+      setPhase("choice");
+      setStepIndex(0);
+    }
+  }
 
   const steps = hasGuide
     ? STUDIO_TUTORIAL_STEPS
@@ -47,14 +61,7 @@ export function StudioTutorial({
 
   useEffect(() => {
     if (forceOpen) {
-      setPhase("choice");
-      setStepIndex(0);
-      setEntered(false);
       onForceOpenConsumedRef.current?.();
-      return;
-    }
-    if (readTutorialPreference() === "pending") {
-      setPhase("choice");
     }
   }, [forceOpen]);
 
@@ -64,9 +71,6 @@ export function StudioTutorial({
       return;
     }
     onTargetChangeRef.current?.(step.target ?? null);
-    setEntered(false);
-    const frame = window.requestAnimationFrame(() => setEntered(true));
-    return () => window.cancelAnimationFrame(frame);
   }, [phase, step]);
 
   useEffect(() => {
@@ -168,7 +172,8 @@ export function StudioTutorial({
         onClick={advance}
       />
       <div
-        className={`studio-tutorial-card ${entered ? "studio-tutorial-card-enter" : ""}`}
+        key={stepIndex}
+        className="studio-tutorial-card studio-tutorial-card-enter"
       >
         <div className="flex items-center justify-between gap-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#0f766e]">

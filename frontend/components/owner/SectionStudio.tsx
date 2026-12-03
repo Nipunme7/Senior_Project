@@ -130,6 +130,13 @@ export function SectionStudio({
   const [tipsOpen, setTipsOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(Boolean(coachPlan?.steps.length));
   const [coachIndex, setCoachIndex] = useState(0);
+  const coachPlanKey = coachPlan?.steps.map((step) => step.id).join("|") ?? "";
+  const [openedCoachKey, setOpenedCoachKey] = useState(coachPlanKey);
+  if (coachPlanKey && coachPlanKey !== openedCoachKey) {
+    setOpenedCoachKey(coachPlanKey);
+    setCoachOpen(true);
+    setCoachIndex(0);
+  }
   const [addOpen, setAddOpen] = useState(false);
   const [addType, setAddType] = useState<SectionType>(
     ADDABLE_SECTION_TYPES[0]?.type ?? "about",
@@ -148,13 +155,6 @@ export function SectionStudio({
   function tutorialClass(target: StudioTutorialTarget) {
     return tutorialTarget === target ? "studio-tutorial-spotlight" : "";
   }
-
-  useEffect(() => {
-    if (coachPlan?.steps.length) {
-      setCoachOpen(true);
-      setCoachIndex(0);
-    }
-  }, [coachPlan]);
 
   const coachStep: StudioCoachStep | null =
     coachPlan && coachPlan.steps.length > 0

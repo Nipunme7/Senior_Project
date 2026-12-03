@@ -20,6 +20,13 @@ interface SiteSectionMotionProps {
   style?: CSSProperties;
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
  * Scroll-reveal wrapper for catalog sections.
  * Honors prefers-reduced-motion. No decorative section connectors.
@@ -32,24 +39,21 @@ export function SiteSectionMotion({
   style,
 }: SiteSectionMotionProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(eager);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(prefersReducedMotion);
+  const [intersected, setIntersected] = useState(false);
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") {
-      setReduceMotion(false);
       return;
     }
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => setReduceMotion(media.matches);
-    sync();
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
 
   useEffect(() => {
     if (eager || reduceMotion || typeof IntersectionObserver === "undefined") {
-      setVisible(true);
       return;
     }
     const node = ref.current;
@@ -58,7 +62,7 @@ export function SiteSectionMotion({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting) {
-          setVisible(true);
+          setIntersected(true);
           observer.disconnect();
         }
       },
@@ -68,11 +72,13 @@ export function SiteSectionMotion({
     return () => observer.disconnect();
   }, [eager, reduceMotion]);
 
+  const visible = eager || reduceMotion || intersected;
+
   return (
     <div
       ref={ref}
       className={["site-section-motion", className].filter(Boolean).join(" ")}
-      data-visible={visible || reduceMotion ? "true" : "false"}
+      data-visible={visible ? "true" : "false"}
       style={
         {
           "--site-motion-delay": `${Math.min(index, 6) * 40}ms`,
