@@ -102,8 +102,14 @@ export const WINNESHIEK_RECOVERY_CONFIG: WebsiteConfig = {
       mediaIds: ["c84f18f2-6949-4fd1-b68d-2e9e1b23febb"],
       mobileProps: { imageOffsetX: 50 },
       props: {
+        titleText: "OUR STORY",
         heading: "A Family Winery Rooted in History",
-        body: "Welcome to Winneshiek Wildberry Winery.",
+        body: "Winneshiek Wildberry Winery in Decorah is family owned and operated by Ken and Yvonne Barnes and their two daughters, Darla Jones and Beth Guzman. The farm has been in Yvonne's family for over 160 years.",
+        paragraphs: [
+          "Winneshiek Wildberry Winery in Decorah is family owned and operated by Ken and Yvonne Barnes and their two daughters, Darla Jones and Beth Guzman. The farm has been in Yvonne's family for over 160 years.",
+          "Ken planted the first grapes in 2001, and in 2005 we opened our doors in a rebuilt dairy barn — now our winery, tasting room, and gift shop. Today, we farm 22 acres of vineyards and 2 acres of rhubarb, welcoming guests to enjoy wine, lunch, and the beauty of the countryside.",
+          "Welcome to Winneshiek Wildberry Winery.",
+        ],
         subheadingSize: 3,
         textOffsetX: 51,
         textOffsetY: 48,
@@ -132,10 +138,27 @@ export const WINNESHIEK_RECOVERY_CONFIG: WebsiteConfig = {
         body: "",
         headingSize: 9,
         subheadingSize: 6,
+        headingAlign: "left",
         textOffsetX: 86,
         textOffsetY: 25,
         imagePosition: "center",
         sectionHeight: 1,
+        contentBlocks: [
+          {
+            kind: "paragraph",
+            text: "Enjoy a tasting, grab a bite to eat, explore our gift shop, and take in the views of our vineyard.",
+          },
+          {
+            kind: "paragraph",
+            text: "Welcome to Winneshiek Wildberry Winery.",
+          },
+          {
+            kind: "button",
+            text: "Visit Us",
+            href: "#footer_01",
+            style: "solid",
+          },
+        ],
       },
     },
     {
@@ -151,6 +174,7 @@ export const WINNESHIEK_RECOVERY_CONFIG: WebsiteConfig = {
         phone: "+1 (563) 644 642",
         email: "WineryWW@gmail.com",
         hours: "9am - 5pm (Mon-Fri)",
+        social: { instagram: "@WINERYWW" },
         textOffsetY: 44,
         sectionHeight: 3,
       },
@@ -166,13 +190,25 @@ function pageSectionTypes(config: WebsiteConfig): string[] {
     );
 }
 
-/** Restore the winery only when the saved row was stripped to chrome. */
+function visitCopyIsThin(config: WebsiteConfig): boolean {
+  const visit = config.sections.find((section) => section.id === "about_02");
+  if (!visit || visit.type !== "about") return true;
+  const blocks = visit.props.contentBlocks ?? [];
+  const story = config.sections.find((section) => section.id === "about_01");
+  const storyBody =
+    story && story.type === "about" ? String(story.props.body ?? "") : "";
+  return blocks.length < 2 || storyBody.length < 80;
+}
+
+/** Restore the winery when chrome-only, or when inner copy/heights were stripped. */
 export function maybeRecoverPrunedWinery(
   siteId: string,
   current: WebsiteConfig | null,
 ): WebsiteConfig | null {
   if (siteId !== WINNESHIEK_SITE_ID || !current) return null;
-  if (pageSectionTypes(current).length > 0) return null;
+  if (pageSectionTypes(current).length > 0 && !visitCopyIsThin(current)) {
+    return null;
+  }
   return {
     ...WINNESHIEK_RECOVERY_CONFIG,
     ownerBrief: current.ownerBrief ?? WINNESHIEK_RECOVERY_CONFIG.ownerBrief,

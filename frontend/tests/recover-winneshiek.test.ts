@@ -40,8 +40,8 @@ describe("maybeRecoverPrunedWinery", () => {
     expect(next?.ownerBrief).toEqual(pruned.ownerBrief);
   });
 
-  it("does not overwrite a site that still has page sections", () => {
-    const full: WebsiteConfig = {
+  it("fills missing Visit copy even if sections already exist", () => {
+    const thin: WebsiteConfig = {
       ...pruned,
       sections: [
         ...pruned.sections,
@@ -49,11 +49,29 @@ describe("maybeRecoverPrunedWinery", () => {
           id: "about_01",
           type: "about",
           variant: "image-right",
-          props: { heading: "Keep me", body: "Story" },
+          props: { heading: "A Family Winery", body: "Welcome." },
+        },
+        {
+          id: "about_02",
+          type: "about",
+          variant: "fullscreen-image",
+          props: { heading: "Visit the Winery", body: "" },
         },
       ],
     };
-    expect(maybeRecoverPrunedWinery(WINNESHIEK_SITE_ID, full)).toBeNull();
+    const next = maybeRecoverPrunedWinery(WINNESHIEK_SITE_ID, thin);
+    expect(next?.sections.find((section) => section.id === "about_02")?.props).toMatchObject({
+      heading: "Visit the Winery",
+      sectionHeight: 1,
+    });
+    const visit = next?.sections.find((section) => section.id === "about_02");
+    expect(visit && visit.type === "about" ? visit.props.contentBlocks?.length : 0).toBe(3);
+  });
+
+  it("does not overwrite a complete winery", () => {
+    expect(
+      maybeRecoverPrunedWinery(WINNESHIEK_SITE_ID, WINNESHIEK_RECOVERY_CONFIG),
+    ).toBeNull();
   });
 
   it("ignores other sites", () => {
