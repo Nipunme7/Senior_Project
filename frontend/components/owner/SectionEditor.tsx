@@ -718,51 +718,53 @@ export function SectionEditor({
           </p>
         </div>
         <div className="relative flex shrink-0 items-center gap-1.5">
-          {!isBlankStudio && (tipsBusy || aiTips.length > 0) ? (
-            <>
-              <button
-                type="button"
-                className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:border-slate-300"
-                aria-expanded={tipsOpen}
-                aria-haspopup="dialog"
-                onClick={() => setTipsOpen((open) => !open)}
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:border-slate-300"
+              aria-expanded={tipsOpen}
+              aria-haspopup="dialog"
+              onClick={() => setTipsOpen((open) => !open)}
+            >
+              {tipsBusy && aiTips.length === 0 ? "Tips…" : "Tips"}
+            </button>
+            {tipsOpen ? (
+              <div
+                data-editor-ai-guide=""
+                role="dialog"
+                aria-label="Tips for this page"
+                className="absolute right-0 top-[calc(100%+0.4rem)] z-30 w-[min(18rem,calc(100vw-2.5rem))] rounded-lg border border-slate-200 bg-white p-3 shadow-lg"
               >
-                {tipsBusy && aiTips.length === 0 ? "Tips…" : "Tips"}
-              </button>
-              {tipsOpen ? (
-                <div
-                  data-editor-ai-guide=""
-                  role="dialog"
-                  aria-label="Tips for this page"
-                  className="absolute right-0 top-[calc(100%+0.4rem)] z-30 w-[min(18rem,calc(100vw-2.5rem))] rounded-lg border border-slate-200 bg-white p-3 shadow-lg"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium text-slate-800">
-                      Tips for this page
-                    </p>
-                    <button
-                      type="button"
-                      className="text-xs text-slate-500 underline"
-                      onClick={() => setTipsOpen(false)}
-                    >
-                      Close
-                    </button>
-                  </div>
-                  {tipsBusy && aiTips.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-400">
-                      Looking at this section…
-                    </p>
-                  ) : (
-                    <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
-                      {aiTips.map((tip) => (
-                        <li key={tip}>{tip}</li>
-                      ))}
-                    </ul>
-                  )}
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-medium text-slate-800">
+                    Tips for this page
+                  </p>
+                  <button
+                    type="button"
+                    className="text-xs text-slate-500 underline"
+                    onClick={() => setTipsOpen(false)}
+                  >
+                    Close
+                  </button>
                 </div>
-              ) : null}
-            </>
-          ) : null}
+                {tipsBusy && aiTips.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-400">
+                    Looking at this section…
+                  </p>
+                ) : aiTips.length > 0 ? (
+                  <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                    {aiTips.map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-400">
+                    No tips yet — try this page again in a moment.
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </>
           <button
             type="button"
             className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:border-slate-300"

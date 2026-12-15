@@ -577,10 +577,33 @@ SiteSection = Annotated[
 ]
 
 
+class OwnerBrief(BaseModel):
+    """Owner-typed wizard facts. Persist as-is; never treat generated copy as the brief."""
+
+    businessType: str | None = None
+    description: str | None = None
+    servicesText: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    hours: str | None = None
+    instagram: str | None = None
+    facebook: str | None = None
+    twitter: str | None = None
+    linkedin: str | None = None
+    tiktok: str | None = None
+    youtube: str | None = None
+    templateId: str | None = None
+    inspirationId: str | None = None
+    referenceStoragePath: str | None = None
+    referenceRationale: str | None = None
+
+
 class WebsiteConfig(BaseModel):
     siteName: str = Field(min_length=1)
     theme: ThemeConfig
     sections: list[SiteSection] = Field(min_length=1)
+    ownerBrief: OwnerBrief | None = None
 
     @field_validator("siteName")
     @classmethod

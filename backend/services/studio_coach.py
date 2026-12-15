@@ -6,7 +6,9 @@ from typing import Any
 
 from ai.gemini_client import GeminiError, generate_website_config_json
 from ai.studio_coach_prompt import build_studio_coach_prompt
+from services.section_tips import _parse_image
 from services.settings import Settings
+from services.validation import ValidationError
 
 _ALLOWED_TYPES = frozenset(
     {
@@ -234,6 +236,7 @@ def build_studio_coach_plan(
     inspiration_title: str | None = None,
     inspiration_hint: str | None = None,
     reference_rationale: str | None = None,
+    reference_image_data_url: str | None = None,
     present_types: list[str] | None = None,
     prefer_ai: bool = True,
 ) -> dict[str, Any]:
@@ -252,6 +255,14 @@ def build_studio_coach_plan(
     if not prefer_ai or not settings.gemini_configured:
         return fallback
 
+    images: list[dict[str, str]] = []
+    if reference_image_data_url and reference_image_data_url.strip():
+        try:
+            mime, data = _parse_image(reference_image_data_url)
+            images.append({"mime_type": mime, "data": data})
+        except ValidationError:
+            images = []
+
     prompt = build_studio_coach_prompt(
         business_name=business_name,
         business_type=business_type,
@@ -261,11 +272,13 @@ def build_studio_coach_plan(
         inspiration_hint=inspiration_hint,
         reference_rationale=reference_rationale,
         present_types=present,
+        has_reference_image=bool(images),
     )
     try:
         raw = generate_website_config_json(
             settings=settings,
             prompt=prompt,
+            images=images or None,
             max_output_tokens=4096,
             thinking_level="LOW",
         )

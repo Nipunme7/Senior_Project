@@ -260,6 +260,7 @@ class StudioCoachRequest(BaseModel):
     inspirationTitle: str | None = None
     inspirationHint: str | None = None
     referenceRationale: str | None = None
+    referenceImageDataUrl: str | None = None
     presentTypes: list[str] | None = None
     preferAi: bool = True
 
@@ -286,6 +287,14 @@ class SectionTipsRequest(BaseModel):
     sectionTitle: str | None = None
     businessName: str | None = None
     businessType: str | None = None
+    templateId: str | None = None
+    variant: str | None = None
+    previewDevice: str | None = None
+    photoCount: int = 0
+    videoCount: int = 0
+    allowedVariants: list[str] | None = None
+    presentSectionTypes: list[str] | None = None
+    editorState: dict[str, str] | None = None
     # Owner inspiration screenshot (data:image/...;base64,...)
     referenceImageDataUrl: str | None = None
     # Snapshot of the current rendered section

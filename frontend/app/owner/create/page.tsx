@@ -73,6 +73,10 @@ import {
   uploadSiteMedia,
 } from "@/lib/media/upload";
 import {
+  loadSiteReferenceDataUrl,
+  uploadSiteReferenceImage,
+} from "@/lib/media/site-reference";
+import {
   BrandColorPicker,
   type ColorMode,
 } from "@/components/owner/BrandColorPicker";
@@ -85,6 +89,7 @@ import { OwnerTopBar } from "@/components/owner/OwnerTopBar";
 import { SectionEditor } from "@/components/owner/SectionEditor";
 import { SectionStudio } from "@/components/owner/SectionStudio";
 import { sectionDisplayName } from "@/lib/sites/section-edit";
+import { friendlyOwnerMessage } from "@/lib/owner/wizard-errors";
 import {
   INSPIRATION_OPTIONS,
   defaultPaletteForStyle,
@@ -98,6 +103,7 @@ import {
 import {
   SITE_TEMPLATES,
   defaultTemplateForStyle,
+  resolveSiteTemplateId,
   type SiteTemplateId,
 } from "@/lib/templates/site-templates";
 import {
@@ -122,6 +128,11 @@ import {
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import type { MediaRow, SiteRow } from "@/lib/supabase/database.types";
 import { parseWebsiteConfig } from "@/lib/supabase/parse-website-config";
+import {
+  ownerBriefFromFields,
+  readOwnerBrief,
+  withOwnerBrief,
+} from "@/lib/owner/owner-brief";
 import type {
   SectionType,
   SiteSection,
@@ -197,6 +208,9 @@ export default function OwnerCreatePage() {
   const [referenceRationale, setReferenceRationale] = useState<string | null>(
     null,
   );
+  const [referenceStoragePath, setReferenceStoragePath] = useState<
+    string | null
+  >(null);
   const [navLinks, setNavLinks] =
     useState<EditableNavLink[]>(DEFAULT_NAV_LINKS);
   const [navVariant] = useState("transparent-overlay");
@@ -294,7 +308,7 @@ export default function OwnerCreatePage() {
       void updateOwnerSiteConfig(
         supabase,
         site.id,
-        previous,
+        persistConfig(previous),
         inspiration.style,
       ).then(
         (updated) => {
@@ -405,20 +419,81 @@ export default function OwnerCreatePage() {
     setMedia(rows);
   }, []);
 
+  const wizardFactsRef = useRef({
+    businessType,
+    description,
+    servicesText,
+    address,
+    phone,
+    email,
+    hours,
+    instagram,
+    facebook,
+    twitter,
+    linkedin,
+    tiktok,
+    youtube,
+    templateId,
+    inspirationId,
+    referenceStoragePath: referenceStoragePath ?? undefined,
+    referenceRationale: referenceRationale ?? undefined,
+  });
+  wizardFactsRef.current = {
+    businessType,
+    description,
+    servicesText,
+    address,
+    phone,
+    email,
+    hours,
+    instagram,
+    facebook,
+    twitter,
+    linkedin,
+    tiktok,
+    youtube,
+    templateId,
+    inspirationId,
+    referenceStoragePath: referenceStoragePath ?? undefined,
+    referenceRationale: referenceRationale ?? undefined,
+  };
+
+  const persistConfig = useCallback((config: WebsiteConfig) => {
+    return withOwnerBrief(config, ownerBriefFromFields(wizardFactsRef.current));
+  }, []);
+
+  const saveReferenceScreenshot = useCallback(
+    async (siteId: string, file: Blob, rationale: string | null) => {
+      const supabase = createBrowserSupabaseClient();
+      if (!supabase) {
+        return;
+      }
+      const path = await uploadSiteReferenceImage(supabase, siteId, file);
+      setReferenceStoragePath(path);
+      wizardFactsRef.current = {
+        ...wizardFactsRef.current,
+        referenceStoragePath: path,
+        referenceRationale: rationale?.trim() || undefined,
+      };
+      if (editConfigRef.current) {
+        const updated = await updateOwnerSiteConfig(
+          supabase,
+          siteId,
+          persistConfig(editConfigRef.current),
+          inspiration.style,
+        );
+        setSite(updated);
+      }
+    },
+    [inspiration.style, persistConfig],
+  );
+
   const loadSiteIntoWizard = useCallback(
     async (row: SiteRow) => {
       setSite(row);
       setBusinessName(row.business_name);
       setSlug(row.slug);
       setSlugTouched(true);
-      setBusinessType("");
-      setDescription("");
-      setServicesText("");
-      setAddress("");
-      setPhone("");
-      setEmail("");
-      setHours("");
-      setInspirationId(INSPIRATION_OPTIONS[0].id);
       setMediaDescription("");
       setError(null);
       studioStarterCleanedRef.current = false;
@@ -437,6 +512,49 @@ export default function OwnerCreatePage() {
           ? editableNavLinksFromHrefLinks(savedLinks)
           : [...DEFAULT_NAV_LINKS],
       );
+      const brief = readOwnerBrief(existing);
+      setBusinessType(brief.businessType ?? "");
+      setDescription(brief.description ?? "");
+      setServicesText(brief.servicesText ?? "");
+      setAddress(brief.address ?? "");
+      setPhone(brief.phone ?? "");
+      setEmail(brief.email ?? "");
+      setHours(brief.hours ?? "");
+      setInstagram(brief.instagram ?? "");
+      setFacebook(brief.facebook ?? "");
+      setTwitter(brief.twitter ?? "");
+      setLinkedin(brief.linkedin ?? "");
+      setTiktok(brief.tiktok ?? "");
+      setYoutube(brief.youtube ?? "");
+      setReferenceRationale(brief.referenceRationale ?? null);
+      setReferenceStoragePath(brief.referenceStoragePath ?? null);
+      setReferenceFile(null);
+      if (brief.referenceStoragePath) {
+        const supabase = createBrowserSupabaseClient();
+        if (supabase) {
+          const dataUrl = await loadSiteReferenceDataUrl(
+            supabase,
+            brief.referenceStoragePath,
+          );
+          setReferenceImageDataUrl(dataUrl);
+        }
+      } else {
+        setReferenceImageDataUrl(null);
+      }
+      if (brief.inspirationId) {
+        setInspirationId(brief.inspirationId);
+      } else {
+        const matchedLook =
+          INSPIRATION_OPTIONS.find((item) => item.style === existing?.theme.style) ??
+          INSPIRATION_OPTIONS.find((item) => item.style === row.style) ??
+          INSPIRATION_OPTIONS[0];
+        setInspirationId(matchedLook.id);
+      }
+      if (brief.templateId || existing?.theme.templateId) {
+        setTemplateId(
+          resolveSiteTemplateId(brief.templateId ?? existing?.theme.templateId),
+        );
+      }
       if (existing) {
         const secondary =
           existing.theme.secondaryColor ??
@@ -458,31 +576,24 @@ export default function OwnerCreatePage() {
         setBrandColors([...palette.colors]);
       }
       mediaFitMigratedRef.current = false;
-      if (existing && existing.sections.length > 1) {
-        const ready = withShowFullPhotos(withWorkingScrollNav(existing));
-        mediaFitMigratedRef.current = true;
-        setEditConfig(ready);
+      const ready = existing
+        ? withShowFullPhotos(withWorkingScrollNav(existing))
+        : existing;
+      if (ready) mediaFitMigratedRef.current = true;
+      setEditConfig(ready);
+      if (ready) {
         markStudioBaseline(ready);
-        setSelectedSectionId(existing.sections[0]?.id ?? null);
-        setGenerated(true);
-        setStep(5);
+        setGenerated(existing ? existing.sections.length > 1 : false);
+        setSelectedSectionId(null);
       } else {
-        const ready = existing
-          ? withShowFullPhotos(withWorkingScrollNav(existing))
-          : existing;
-        if (ready) mediaFitMigratedRef.current = true;
-        setEditConfig(ready);
-        if (ready) markStudioBaseline(ready);
-        else {
-          studioBaselineRef.current = null;
-          studioUndoStackRef.current = [];
-          setStudioCanUndo(false);
-          setStudioCanReset(false);
-        }
+        studioBaselineRef.current = null;
+        studioUndoStackRef.current = [];
+        setStudioCanUndo(false);
+        setStudioCanReset(false);
         setSelectedSectionId(null);
         setGenerated(false);
-        setStep(1);
       }
+      setStep(1);
     },
     [refreshMedia],
   );
@@ -499,6 +610,7 @@ export default function OwnerCreatePage() {
     setReferenceFile(null);
     setReferenceImageDataUrl(null);
     setReferenceRationale(null);
+    setReferenceStoragePath(null);
     setBusinessName("");
     setSlug("");
     setSlugTouched(false);
@@ -509,6 +621,12 @@ export default function OwnerCreatePage() {
     setPhone("");
     setEmail("");
     setHours("");
+    setInstagram("");
+    setFacebook("");
+    setTwitter("");
+    setLinkedin("");
+    setTiktok("");
+    setYoutube("");
     setInspirationId(INSPIRATION_OPTIONS[0].id);
     {
       const palette = defaultPaletteForStyle(INSPIRATION_OPTIONS[0].style);
@@ -707,16 +825,36 @@ export default function OwnerCreatePage() {
     if (!supabase || !user) {
       throw new Error("You must be signed in.");
     }
-    if (!businessName.trim() || !slug.trim()) {
-      throw new Error("Business name and slug are required to create a draft.");
+    if (!businessName.trim()) {
+      throw new Error("Add your business name so we can save this website.");
+    }
+    const nextSlug = slug.trim() || slugify(businessName);
+    if (!slug.trim()) {
+      setSlug(nextSlug);
     }
     const created = await createOwnerSite(supabase, user.id, {
       businessName: businessName.trim(),
-      slug: slug.trim(),
+      slug: nextSlug,
       style: inspiration.style,
     });
     setSite(created);
     setSites((current) => [created, ...current.filter((row) => row.id !== created.id)]);
+    const pendingFile =
+      referenceFile ??
+      (referenceImageDataUrl
+        ? dataUrlToFile(referenceImageDataUrl, "reference.jpg")
+        : null);
+    if (pendingFile) {
+      try {
+        await saveReferenceScreenshot(
+          created.id,
+          pendingFile,
+          referenceRationale,
+        );
+      } catch {
+        // Screenshot still works in-session if storage upload fails.
+      }
+    }
     return { site: created, created: true };
   }
 
@@ -733,9 +871,13 @@ export default function OwnerCreatePage() {
     }
   }
 
-  async function applyReferenceChoice(options?: { withScreenshot?: boolean }) {
+  async function applyScreenshotMatch() {
     setError(null);
     setStatus(null);
+    if (!referenceFile) {
+      setError("Choose a screenshot first.");
+      return;
+    }
     const supabase = createBrowserSupabaseClient();
     if (!supabase || !user) {
       setError("You must be signed in.");
@@ -753,23 +895,19 @@ export default function OwnerCreatePage() {
 
     setReferenceBusy(true);
     try {
-      let imageDataUrl: string | undefined;
-      if (options?.withScreenshot && referenceFile) {
-        const compressed = await fileToCompressedDataUrl(referenceFile);
-        if (!compressed) {
-          throw new Error(
-            "Could not compress that screenshot. Try a PNG/JPEG under ~5MB.",
-          );
-        }
-        imageDataUrl = compressed;
-        setReferenceImageDataUrl(compressed);
+      const compressed = await fileToCompressedDataUrl(referenceFile);
+      if (!compressed) {
+        throw new Error(
+          "Could not compress that screenshot. Try a PNG/JPEG under ~5MB.",
+        );
       }
+      setReferenceImageDataUrl(compressed);
       const result = await recommendFromReference(token, {
         businessName: businessName.trim() || undefined,
         businessType: businessType.trim() || undefined,
         style: inspiration.style,
         templateId: activeTemplate.id,
-        imageDataUrl,
+        imageDataUrl: compressed,
       });
       setTemplateId(result.templateId as SiteTemplateId);
       const matchedInspiration =
@@ -786,8 +924,24 @@ export default function OwnerCreatePage() {
       setAiColorLabel("From reference");
       setAiColorRationale(result.rationale);
       setReferenceRationale(result.rationale);
+      wizardFactsRef.current = {
+        ...wizardFactsRef.current,
+        referenceRationale: result.rationale || undefined,
+      };
       const nextLinks = navLinksFromHints(result.navHints);
       setNavLinks(nextLinks);
+      const siteId = site?.id;
+      if (siteId) {
+        try {
+          await saveReferenceScreenshot(
+            siteId,
+            dataUrlToFile(compressed, "reference.jpg"),
+            result.rationale,
+          );
+        } catch {
+          // Keep the in-memory screenshot for this session.
+        }
+      }
       setStatus(null);
     } catch (err) {
       if (err instanceof BackendApiError) {
@@ -823,6 +977,7 @@ export default function OwnerCreatePage() {
         inspirationTitle: inspiration.title,
         inspirationHint: inspiration.hint,
         referenceRationale: referenceRationale || undefined,
+        referenceImageDataUrl: referenceImageDataUrl || undefined,
         presentTypes: config.sections.map((section) => section.type),
         preferAi: true,
       });
@@ -850,6 +1005,14 @@ export default function OwnerCreatePage() {
   async function onStartSectionStudio() {
     setError(null);
     setStatus(null);
+    if (!site && !businessName.trim()) {
+      setStep(2);
+      setError("Add your business name so we can save this website.");
+      window.requestAnimationFrame(() => {
+        document.getElementById("owner-business-name")?.focus();
+      });
+      return;
+    }
     const supabase = createBrowserSupabaseClient();
     if (!supabase || !user) {
       setError("You must be signed in.");
@@ -889,7 +1052,7 @@ export default function OwnerCreatePage() {
         const updated = await updateOwnerSiteConfig(
           supabase,
           draft.id,
-          themedConfig,
+          persistConfig(themedConfig),
           inspiration.style,
         );
         setSite(updated);
@@ -956,7 +1119,7 @@ export default function OwnerCreatePage() {
       const updated = await updateOwnerSiteConfig(
         supabase,
         draft.id,
-        themedConfig,
+        persistConfig(themedConfig),
         inspiration.style,
       );
       setSite(updated);
@@ -1120,7 +1283,7 @@ export default function OwnerCreatePage() {
         const updated = await updateOwnerSiteConfig(
           supabase,
           site.id,
-          nextConfig,
+          persistConfig(nextConfig),
           inspiration.style,
         );
         setSite(updated);
@@ -1187,7 +1350,7 @@ export default function OwnerCreatePage() {
         const updated = await updateOwnerSiteConfig(
           supabase,
           site.id,
-          nextConfig,
+          persistConfig(nextConfig),
           inspiration.style,
         );
         setSite(updated);
@@ -1254,7 +1417,7 @@ export default function OwnerCreatePage() {
         const updated = await updateOwnerSiteConfig(
           supabase,
           site.id,
-          themed,
+          persistConfig(themed),
           inspiration.style,
         );
         setSite(updated);
@@ -1506,7 +1669,7 @@ export default function OwnerCreatePage() {
       const updated = await updateOwnerSiteConfig(
         supabase,
         draft.id,
-        themedConfig,
+        persistConfig(themedConfig),
         inspiration.style,
       );
       setSite(updated);
@@ -1584,7 +1747,7 @@ export default function OwnerCreatePage() {
       const updated = await updateOwnerSiteConfig(
         supabase,
         site.id,
-        fixed,
+          persistConfig(fixed),
         inspiration.style,
       );
       setSite(updated);
@@ -1664,7 +1827,7 @@ export default function OwnerCreatePage() {
         void updateOwnerSiteConfig(
           supabase,
           site.id,
-          pruned,
+          persistConfig(pruned),
           inspiration.style,
         ).then((updated) => {
           setSite(updated);
@@ -1718,7 +1881,7 @@ export default function OwnerCreatePage() {
       const updated = await updateOwnerSiteConfig(
         supabase,
         site.id,
-        validated.config,
+        persistConfig(validated.config),
       );
       setSite(updated);
       const saved = withWorkingScrollNav(validated.config, navLinks);
@@ -1744,6 +1907,14 @@ export default function OwnerCreatePage() {
       sectionId: string;
       sectionTitle?: string;
       sectionImageDataUrl?: string | null;
+      variant?: string;
+      templateId?: string;
+      previewDevice?: string;
+      photoCount?: number;
+      videoCount?: number;
+      allowedVariants?: string[];
+      presentSectionTypes?: string[];
+      editorState?: Record<string, string>;
     }) => {
       const supabase = createBrowserSupabaseClient();
       if (!supabase) return [];
@@ -1763,6 +1934,14 @@ export default function OwnerCreatePage() {
         businessName:
           businessName.trim() || site?.business_name || "My Business",
         businessType: businessType.trim() || undefined,
+        templateId: input.templateId,
+        variant: input.variant,
+        previewDevice: input.previewDevice,
+        photoCount: input.photoCount,
+        videoCount: input.videoCount,
+        allowedVariants: input.allowedVariants,
+        presentSectionTypes: input.presentSectionTypes,
+        editorState: input.editorState,
         referenceImageDataUrl: reference,
         sectionImageDataUrl: input.sectionImageDataUrl,
       });
@@ -2018,17 +2197,17 @@ export default function OwnerCreatePage() {
             <button
               type="button"
               onClick={startNewWebsite}
-              className="owner-btn-primary"
+              className="owner-btn-primary owner-btn-compact"
             >
-              New website
+              New
             </button>
             <button
               type="button"
               onClick={() => void onDeleteWebsite()}
               disabled={!site || deletingSite}
-              className="owner-btn-ghost text-[#b91c1c] disabled:opacity-50"
+              className="owner-btn-ghost owner-btn-compact text-[#b91c1c] disabled:opacity-50"
             >
-              {deletingSite ? "Deleting…" : "Delete website"}
+              {deletingSite ? "Deleting…" : "Delete"}
             </button>
           </div>
         </section>
@@ -2037,19 +2216,6 @@ export default function OwnerCreatePage() {
           <h1 className="owner-heading text-4xl tracking-tight sm:text-5xl">
             {site ? "Edit your website" : "Create your website"}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed owner-muted-text">
-            Save a draft, generate the site, then edit each section&apos;s copy and
-            photos before you publish. Use New website for another business.
-          </p>
-          {site ? null : sites.length > 0 ? (
-            <p className="mt-4 text-sm owner-muted-text">
-              Choose a website from Active site to edit it, or start a new one.
-            </p>
-          ) : (
-            <p className="mt-4 text-sm owner-muted-text">
-              No draft yet — pick a reference, then save your brief.
-            </p>
-          )}
         </header>
 
         <nav className="mt-8 flex flex-wrap gap-2" aria-label="Wizard steps">
@@ -2083,15 +2249,27 @@ export default function OwnerCreatePage() {
           })}
         </nav>
 
+        {error ? (
+          <div
+            role="alert"
+            className="owner-alert-error mt-6 flex items-start justify-between gap-3"
+          >
+            <p>{friendlyOwnerMessage(error)}</p>
+            <button
+              type="button"
+              className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[#991b1b]/70 hover:text-[#991b1b]"
+              onClick={() => setError(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
+        {status ? <p className="owner-alert-ok mt-6">{status}</p> : null}
+
         {step === 1 ? (
           <section className="mt-10 space-y-8">
             <div className="max-w-2xl">
-              <h2 className="owner-heading text-2xl">Pick a reference</h2>
-              <p className="mt-2 text-sm owner-muted-text">
-                Start with a curated look, or upload a screenshot of a site you
-                like. We recommend an approved recipe — we never clone HTML or
-                steal branding from the screenshot.
-              </p>
+              <h2 className="owner-heading text-2xl">Pick a look</h2>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {INSPIRATION_OPTIONS.map((option) => {
@@ -2119,39 +2297,56 @@ export default function OwnerCreatePage() {
             </div>
             <div className="owner-panel max-w-xl space-y-4">
               <h3 className="text-sm font-semibold text-[#0f172a]">
-                Or upload a screenshot
+                Reference website
               </h3>
-              <p className="text-xs text-[#64748b]">
-                Large screenshots are compressed automatically before matching.
+              <p className="text-sm owner-muted-text">
+                Screenshot of a site you like. AI matches one of our layouts and
+                colors — it does not copy the site.
               </p>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(event) =>
-                  setReferenceFile(event.target.files?.[0] ?? null)
-                }
+                onChange={(event) => {
+                  setReferenceFile(event.target.files?.[0] ?? null);
+                  setReferenceRationale(null);
+                  setReferenceImageDataUrl(null);
+                }}
               />
-              {referenceRationale ? (
-                <p className="text-sm text-[#475569]">{referenceRationale}</p>
+              {referenceImageDataUrl ? (
+                <div className="flex items-start gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={referenceImageDataUrl}
+                    alt="Reference website screenshot"
+                    className="h-16 w-24 shrink-0 rounded-md object-cover"
+                  />
+                  <div className="min-w-0 space-y-2">
+                    <p className="text-sm text-[#0f172a]">
+                      Layout: {activeTemplate.label}
+                    </p>
+                    <div className="flex gap-1.5" aria-label="Matched colors">
+                      {activeColors.slice(0, 3).map((color) => (
+                        <span
+                          key={color}
+                          className="h-5 w-5 rounded-full border border-[#e2e8f0]"
+                          style={{ background: color }}
+                        />
+                      ))}
+                    </div>
+                    {referenceRationale ? (
+                      <p className="text-sm text-[#64748b]">{referenceRationale}</p>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   className="owner-btn-ghost"
-                  disabled={referenceBusy}
-                  onClick={() => void applyReferenceChoice()}
-                >
-                  {referenceBusy ? "Matching…" : "Use curated look"}
-                </button>
-                <button
-                  type="button"
-                  className="owner-btn-ghost"
                   disabled={referenceBusy || !referenceFile}
-                  onClick={() =>
-                    void applyReferenceChoice({ withScreenshot: true })
-                  }
+                  onClick={() => void applyScreenshotMatch()}
                 >
-                  Match screenshot
+                  {referenceBusy ? "Reading screenshot…" : "Use reference"}
                 </button>
                 <button
                   type="button"
@@ -2161,10 +2356,6 @@ export default function OwnerCreatePage() {
                   Continue to brief
                 </button>
               </div>
-              <p className="text-xs text-[#64748b]">
-                Template: {activeTemplate.label} · Style: {inspiration.style}
-                {generated ? " · Draft skeleton exists" : ""}
-              </p>
             </div>
           </section>
         ) : null}
@@ -2180,6 +2371,7 @@ export default function OwnerCreatePage() {
               </h2>
               <Field label="Business name">
                 <input
+                  id="owner-business-name"
                   required
                   value={businessName}
                   onChange={(event) => {
@@ -2534,8 +2726,6 @@ export default function OwnerCreatePage() {
           </section>
         ) : null}
 
-        {error ? <p className="owner-alert-error mt-8">{error}</p> : null}
-        {status ? <p className="owner-alert-ok mt-8">{status}</p> : null}
       </div>
 
       {/* Same full-viewport iframe preview as studio — not the old max-w-5xl SiteRenderer. */}
@@ -2633,8 +2823,8 @@ export default function OwnerCreatePage() {
               </p>
             ) : null}
             {error ? (
-              <p className="border-t border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-xs text-[#b91c1c] sm:px-4">
-                {error}
+              <p className="border-t border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-sm text-[#b91c1c] sm:px-4">
+                {friendlyOwnerMessage(error)}
               </p>
             ) : null}
             {status ? (

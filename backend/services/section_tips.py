@@ -18,7 +18,17 @@ _DATA_URL_RE = re.compile(
 
 _MAX_IMAGE_BYTES = 900_000
 _MAX_TIPS = 4
-_MAX_TIP_CHARS = 140
+_MAX_TIP_CHARS = 180
+
+
+def _try_attach_image(image_data_url: str | None) -> dict[str, str] | None:
+    if not image_data_url or not image_data_url.strip():
+        return None
+    try:
+        mime, data = _parse_image(image_data_url)
+    except ValidationError:
+        return None
+    return {"mime_type": mime, "data": data}
 
 
 def _parse_image(image_data_url: str) -> tuple[str, str]:
@@ -78,6 +88,14 @@ def recommend_section_tips(
     section_title: str | None = None,
     business_name: str | None = None,
     business_type: str | None = None,
+    template_id: str | None = None,
+    variant: str | None = None,
+    preview_device: str | None = None,
+    photo_count: int = 0,
+    video_count: int = 0,
+    allowed_variants: list[str] | None = None,
+    present_section_types: list[str] | None = None,
+    editor_state: dict[str, Any] | None = None,
     reference_image_data_url: str | None = None,
     section_image_data_url: str | None = None,
 ) -> dict[str, Any]:
@@ -89,22 +107,32 @@ def recommend_section_tips(
         raise GeminiError("GEMINI_API_KEY is not configured")
 
     images: list[dict[str, str]] = []
-    if reference_image_data_url and reference_image_data_url.strip():
-        mime, data = _parse_image(reference_image_data_url)
-        images.append({"mime_type": mime, "data": data})
-    if section_image_data_url and section_image_data_url.strip():
-        mime, data = _parse_image(section_image_data_url)
-        images.append({"mime_type": mime, "data": data})
+    has_reference = False
+    has_section_snapshot = False
+    ref = _try_attach_image(reference_image_data_url)
+    if ref:
+        images.append(ref)
+        has_reference = True
+    snap = _try_attach_image(section_image_data_url)
+    if snap:
+        images.append(snap)
+        has_section_snapshot = True
 
     prompt = build_section_tips_prompt(
         section_type=section_type.strip() or "hero",
         section_title=section_title,
         business_name=business_name,
         business_type=business_type,
-        has_reference=bool(reference_image_data_url and reference_image_data_url.strip()),
-        has_section_snapshot=bool(
-            section_image_data_url and section_image_data_url.strip()
-        ),
+        template_id=template_id,
+        variant=variant,
+        preview_device=preview_device,
+        photo_count=photo_count,
+        video_count=video_count,
+        allowed_variants=allowed_variants,
+        present_section_types=present_section_types,
+        editor_state=editor_state,
+        has_reference=has_reference,
+        has_section_snapshot=has_section_snapshot,
     )
 
     raw = generate_website_config_json(
@@ -112,7 +140,7 @@ def recommend_section_tips(
         prompt=prompt,
         images=images or None,
         max_output_tokens=2048,
-        thinking_level="LOW",
+        thinking_level="MEDIUM",
     )
     tips = _normalize_tips(raw.get("tips"))
     return {"tips": tips}

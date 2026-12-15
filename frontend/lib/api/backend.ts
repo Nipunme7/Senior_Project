@@ -316,6 +316,7 @@ export interface StudioCoachInput {
   inspirationTitle?: string;
   inspirationHint?: string;
   referenceRationale?: string;
+  referenceImageDataUrl?: string;
   presentTypes?: string[];
   preferAi?: boolean;
 }
@@ -346,6 +347,7 @@ export async function fetchStudioCoachPlan(
       inspirationTitle: input.inspirationTitle ?? null,
       inspirationHint: input.inspirationHint ?? null,
       referenceRationale: input.referenceRationale ?? null,
+      referenceImageDataUrl: input.referenceImageDataUrl ?? null,
       presentTypes: input.presentTypes ?? null,
       preferAi: input.preferAi ?? true,
     }),
@@ -490,6 +492,14 @@ export interface SectionTipsInput {
   sectionTitle?: string;
   businessName?: string;
   businessType?: string;
+  templateId?: string;
+  variant?: string;
+  previewDevice?: string;
+  photoCount?: number;
+  videoCount?: number;
+  allowedVariants?: string[];
+  presentSectionTypes?: string[];
+  editorState?: Record<string, string>;
   referenceImageDataUrl?: string | null;
   sectionImageDataUrl?: string | null;
 }
@@ -515,6 +525,14 @@ export async function fetchSectionTips(
       sectionTitle: input.sectionTitle ?? null,
       businessName: input.businessName ?? null,
       businessType: input.businessType ?? null,
+      templateId: input.templateId ?? null,
+      variant: input.variant ?? null,
+      previewDevice: input.previewDevice ?? null,
+      photoCount: input.photoCount ?? 0,
+      videoCount: input.videoCount ?? 0,
+      allowedVariants: input.allowedVariants ?? null,
+      presentSectionTypes: input.presentSectionTypes ?? null,
+      editorState: input.editorState ?? null,
       referenceImageDataUrl: input.referenceImageDataUrl ?? null,
       sectionImageDataUrl: input.sectionImageDataUrl ?? null,
     }),

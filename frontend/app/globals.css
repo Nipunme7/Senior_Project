@@ -167,6 +167,12 @@ body {
   transition: border-color 160ms ease, color 160ms ease;
 }
 
+.owner-btn-compact {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+}
+
 .owner-btn-ghost:hover:not(:disabled) {
   border-color: var(--owner-accent);
   color: var(--owner-accent);
@@ -198,16 +204,20 @@ body {
 .owner-alert-error {
   border: 1px solid #fecaca;
   background: #fef2f2;
-  padding: 0.65rem 0.85rem;
-  font-size: 0.875rem;
+  border-radius: 0.85rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
   color: #991b1b;
 }
 
 .owner-alert-ok {
   border: 1px solid #99f6e4;
   background: #f0fdfa;
-  padding: 0.65rem 0.85rem;
-  font-size: 0.875rem;
+  border-radius: 0.85rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
   color: #115e59;
 }
 

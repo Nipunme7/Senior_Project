@@ -123,3 +123,23 @@ def test_validate_rejects_empty_sections(client):
     bad = {**MINIMAL_CONFIG, "sections": []}
     response = client.post("/v1/sites/validate", json={"config": bad})
     assert response.status_code == 422
+
+
+def test_validate_keeps_owner_brief(client):
+    payload = {
+        **MINIMAL_CONFIG,
+        "ownerBrief": {
+            "businessType": "Winery",
+            "description": "Tasting room on the lake",
+            "phone": "555-0100",
+        },
+    }
+    response = client.post("/v1/sites/validate", json={"config": payload})
+    assert response.status_code == 200
+    parsed = WebsiteConfig.model_validate(payload)
+    assert parsed.ownerBrief is not None
+    assert parsed.ownerBrief.businessType == "Winery"
+    dumped = parsed.model_dump(mode="json")
+    again = WebsiteConfig.model_validate(dumped)
+    assert again.ownerBrief is not None
+    assert again.ownerBrief.description == "Tasting room on the lake"

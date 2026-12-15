@@ -607,8 +607,31 @@ export type SiteSection =
   | ContactSectionConfig
   | FooterSectionConfig;
 
+/** Owner-typed wizard facts. Persist as-is; do not replace with generated copy. */
+export interface OwnerBrief {
+  businessType?: string;
+  description?: string;
+  servicesText?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  hours?: string;
+  instagram?: string;
+  facebook?: string;
+  twitter?: string;
+  linkedin?: string;
+  tiktok?: string;
+  youtube?: string;
+  templateId?: string;
+  inspirationId?: string;
+  /** Storage path for the inspiration screenshot (not a catalog media ID). */
+  referenceStoragePath?: string;
+  referenceRationale?: string;
+}
+
 export interface WebsiteConfig {
   siteName: string;
   theme: ThemeConfig;
   sections: SiteSection[];
+  ownerBrief?: OwnerBrief;
 }

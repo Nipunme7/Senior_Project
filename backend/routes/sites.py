@@ -138,6 +138,7 @@ async def studio_coach(
         inspiration_title=body.inspirationTitle,
         inspiration_hint=body.inspirationHint,
         reference_rationale=body.referenceRationale,
+        reference_image_data_url=body.referenceImageDataUrl,
         present_types=body.presentTypes,
         prefer_ai=body.preferAi,
     )
@@ -425,6 +426,14 @@ async def section_tips(
             section_title=body.sectionTitle,
             business_name=body.businessName,
             business_type=body.businessType,
+            template_id=body.templateId,
+            variant=body.variant,
+            preview_device=body.previewDevice,
+            photo_count=body.photoCount,
+            video_count=body.videoCount,
+            allowed_variants=body.allowedVariants,
+            present_section_types=body.presentSectionTypes,
+            editor_state=body.editorState,
             reference_image_data_url=body.referenceImageDataUrl,
             section_image_data_url=body.sectionImageDataUrl,
         )

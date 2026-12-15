@@ -17,6 +17,9 @@ def test_recommend_section_tips_keeps_short_unique_lines(monkeypatch):
 
     def fake_gemini(*, settings, prompt, images=None, max_output_tokens=None, **_kwargs):
         assert "hero" in prompt.lower()
+        assert "fullscreen-image" in prompt
+        assert "split-right" in prompt
+        assert "do not write replacement" in prompt.lower()
         assert images and len(images) == 2
         return {
             "tips": [
@@ -40,12 +43,42 @@ def test_recommend_section_tips_keeps_short_unique_lines(monkeypatch):
         section_type="hero",
         section_title="Main front page",
         business_name="Valley Wines",
+        variant="fullscreen-image",
+        template_id="cafe-hospitality",
+        allowed_variants=["fullscreen-image", "split-right", "centered"],
+        photo_count=1,
+        editor_state={"headlineChars": "42", "imageFit": "cover"},
         reference_image_data_url=_tiny_jpeg_data_url(),
         section_image_data_url=_tiny_jpeg_data_url(),
     )
     assert result["tips"][0].startswith("Use one wide")
     assert len(result["tips"]) == 3
     assert all("<" not in tip for tip in result["tips"])
+
+
+def test_recommend_section_tips_skips_bad_snapshot(monkeypatch):
+    from services import section_tips as module
+
+    def fake_gemini(*, settings, prompt, images=None, **_kwargs):
+        assert images is None or len(images) <= 1
+        return {"tips": ["Set photo fit to contain so the bottles stay whole."]}
+
+    monkeypatch.setattr(module, "generate_website_config_json", fake_gemini)
+
+    class Settings:
+        gemini_configured = True
+        gemini_api_key = "test"
+        gemini_model = "gemini-test"
+
+    result = recommend_section_tips(
+        settings=Settings(),  # type: ignore[arg-type]
+        section_type="services",
+        section_title="Wines",
+        section_image_data_url="data:image/jpeg;base64,",
+    )
+    assert result["tips"] == [
+        "Set photo fit to contain so the bottles stay whole.",
+    ]
 
 
 def test_section_tips_requires_auth(client):

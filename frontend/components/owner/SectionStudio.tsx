@@ -35,6 +35,7 @@ import type {
   WebsiteConfig,
 } from "@/lib/types/website-config";
 import { capturePreviewSection } from "@/lib/preview/capture-site-snapshot";
+import { buildSectionTipsEditorState } from "@/lib/owner/section-tips-context";
 
 interface SectionStudioProps {
   config: WebsiteConfig;
@@ -55,6 +56,14 @@ interface SectionStudioProps {
     sectionId: string;
     sectionTitle?: string;
     sectionImageDataUrl?: string | null;
+    variant?: string;
+    templateId?: string;
+    previewDevice?: string;
+    photoCount?: number;
+    videoCount?: number;
+    allowedVariants?: string[];
+    presentSectionTypes?: string[];
+    editorState?: Record<string, string>;
   }) => Promise<string[]>;
   onBack?: () => void;
   onRecommendPhoneFocus?: (input: {
@@ -249,6 +258,12 @@ export function SectionStudio({
     const sectionId = active.id;
     const sectionType = active.type;
     const sectionTitle = sectionDisplayName(active, guide?.title);
+    const editor = buildSectionTipsEditorState(active, {
+      mediaById,
+      templateId: config.theme.templateId,
+      previewDevice: previewMode,
+      presentTypes: config.sections.map((section) => section.type),
+    });
     const timer = window.setTimeout(() => {
       void (async () => {
         const iframe = previewHostRef.current?.querySelector("iframe");
@@ -263,6 +278,14 @@ export function SectionStudio({
             sectionId,
             sectionTitle,
             sectionImageDataUrl: snapshot,
+            variant: editor.variant,
+            templateId: editor.templateId,
+            previewDevice: editor.previewDevice,
+            photoCount: editor.photoCount,
+            videoCount: editor.videoCount,
+            allowedVariants: editor.allowedVariants,
+            presentSectionTypes: editor.presentSectionTypes,
+            editorState: editor.editorState,
           });
           if (!cancelled) setLiveTips(tips);
         } catch {
