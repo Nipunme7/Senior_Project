@@ -46,6 +46,7 @@ import {
   withWorkingScrollNav,
   type EditableNavLink,
 } from "@/lib/owner/guided-beats";
+import { maybeRecoverPrunedWinery } from "@/lib/owner/recover-winneshiek";
 import { withShowFullPhotos } from "@/lib/media/image-fit";
 import { shouldPushSectionDraftUndo } from "@/lib/owner/studio-history";
 import {
@@ -488,7 +489,25 @@ export default function OwnerCreatePage() {
       setError(null);
       studioStarterCleanedRef.current = false;
       await refreshMedia(row.id);
-      const existing = parseWebsiteConfig(row.site_config);
+      const parsed = parseWebsiteConfig(row.site_config);
+      const recovered = maybeRecoverPrunedWinery(row.id, parsed);
+      const existing = recovered ?? parsed;
+      if (recovered) {
+        const supabase = createBrowserSupabaseClient();
+        if (supabase) {
+          try {
+            const saved = await updateOwnerSiteConfig(
+              supabase,
+              row.id,
+              recovered,
+              recovered.theme.style,
+            );
+            setSite(saved);
+          } catch {
+            // Keep the recovered config in the wizard even if save fails.
+          }
+        }
+      }
       const savedNav = existing?.sections.find(
         (section) => section.type === "navbar",
       );
@@ -1018,39 +1037,28 @@ export default function OwnerCreatePage() {
     try {
       const { site: draft } = await ensureDraftSite();
 
-      // Returning from studio must NOT rebuild polished copy — but always drop
-      // Contact (and other page sections) until the owner adds them via + Section.
+      // Opening studio on an existing draft must keep every saved section.
       if (editConfig) {
-        const cleanLinks = starterNavLinks(navLinks);
-        setNavLinks(cleanLinks);
-        const prunedConfig = pruneConfigToNavAndStarter(editConfig, cleanLinks);
-        const synced = applyNavLinksToExistingConfig(prunedConfig, cleanLinks, {
-          brandName: businessName.trim() || draft.business_name,
-          navbarVariant: navVariant,
-          // No solid CTA on the starter — text menu buttons are the nav.
-          ctaLabel: "",
-          ctaHref: "",
-        });
-        const themedConfig = withWorkingScrollNav(
-          withThemeColors(synced, activeColors, activeTemplate.id),
-          cleanLinks,
-        );
-        const updated = await updateOwnerSiteConfig(
-          supabase,
-          draft.id,
-          persistConfig(themedConfig),
-          inspiration.style,
-        );
-        setSite(updated);
-        setSites((current) =>
-          current.map((row) => (row.id === updated.id ? updated : row)),
-        );
-        editConfigRef.current = themedConfig;
-        setEditConfig(themedConfig);
-        markStudioBaseline(themedConfig);
+        const recovered =
+          maybeRecoverPrunedWinery(draft.id, editConfig) ?? editConfig;
+        if (recovered !== editConfig) {
+          const updated = await updateOwnerSiteConfig(
+            supabase,
+            draft.id,
+            persistConfig(recovered),
+            inspiration.style,
+          );
+          setSite(updated);
+          setSites((current) =>
+            current.map((row) => (row.id === updated.id ? updated : row)),
+          );
+        }
+        editConfigRef.current = recovered;
+        setEditConfig(recovered);
+        markStudioBaseline(recovered);
         studioStarterCleanedRef.current = true;
-        await loadStudioCoachPlanForConfig(token, themedConfig);
-        const navbar = themedConfig.sections.find(
+        await loadStudioCoachPlanForConfig(token, recovered);
+        const navbar = recovered.sections.find(
           (section) => section.type === "navbar",
         );
         if (navbar) setSelectedSectionId(navbar.id);
@@ -1782,50 +1790,7 @@ export default function OwnerCreatePage() {
     setEditConfig(next);
   }, [editConfig]);
 
-  // One-shot: strip legacy auto-Contact the first time studio opens this session.
-  // Do not re-run after the owner adds Contact via + Section.
-  useEffect(() => {
-    if (step !== 4 || !editConfig || studioStarterCleanedRef.current) {
-      return;
-    }
-    const hasContact = editConfig.sections.some(
-      (section) => section.type === "contact",
-    );
-    if (!hasContact) {
-      studioStarterCleanedRef.current = true;
-      return;
-    }
-    const cleanLinks = starterNavLinks(navLinks);
-    const pruned = pruneConfigToNavAndStarter(editConfig, cleanLinks);
-    studioStarterCleanedRef.current = true;
-    if (pruned.sections.some((section) => section.type === "contact")) {
-      return;
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot starter cleanup
-    setNavLinks(cleanLinks);
-    editConfigRef.current = pruned;
-    setEditConfig(pruned);
-    markStudioBaseline(pruned);
-    setStudioNotice(null);
-    if (site) {
-      const supabase = createBrowserSupabaseClient();
-      if (supabase) {
-        void updateOwnerSiteConfig(
-          supabase,
-          site.id,
-          persistConfig(pruned),
-          inspiration.style,
-        ).then((updated) => {
-          setSite(updated);
-          setSites((current) =>
-            current.map((row) => (row.id === updated.id ? updated : row)),
-          );
-        });
-      }
-    }
-    // Intentionally one-shot on first studio entry; navLinks/editConfig omitted.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  // Studio must never strip saved page sections on open.
 
   useEffect(() => {
     if (!pendingVisualQa || !editConfig || step !== 5) {
