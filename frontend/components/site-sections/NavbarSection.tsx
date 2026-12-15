@@ -17,6 +17,10 @@ import {
   normalizeTextSizeScale,
   siteFontFamily,
 } from "@/lib/fonts/site-fonts";
+import {
+  catalogButtonPaintStyle,
+  resolveTextColorCss,
+} from "@/lib/fonts/text-color";
 
 /**
  * Ported from HyperUI marketing headers (MIT — Mark Mead).
@@ -168,21 +172,29 @@ export function NavbarSection({
     fontSize: navBrandFontSize(brandScale),
     lineHeight: 1.2,
   };
+  const linkColorCss = resolveTextColorCss(props.linkColor);
   const linkSizeStyle: CSSProperties = {
     fontFamily: siteFontFamily(linkFont),
     fontSize: navTextSizeRem(linkScale),
     lineHeight: 1.2,
+    ...(linkColorCss ? { color: linkColorCss } : {}),
   };
   const mobileLinkStyle: CSSProperties = {
     fontFamily: siteFontFamily(linkFont),
+    ...(linkColorCss ? { color: linkColorCss } : {}),
   };
   const ctaPadY = (0.35 + ctaScale * 0.08).toFixed(2);
   const ctaPadX = (0.75 + ctaScale * 0.12).toFixed(2);
+  const ctaPaint = catalogButtonPaintStyle({
+    color: props.ctaColor,
+    background: props.ctaBackgroundColor,
+  });
   const ctaSizeStyle: CSSProperties = {
     fontFamily: siteFontFamily(linkFont),
     fontSize: navTextSizeRem(ctaScale),
     lineHeight: 1.15,
     padding: `${ctaPadY}rem ${ctaPadX}rem`,
+    ...ctaPaint,
   };
   const barPadY = (0.4 + barHeightScale * 0.16).toFixed(2);
   const barPadStyle: CSSProperties = {

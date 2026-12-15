@@ -3,7 +3,12 @@ import {
   insertSectionAfter,
   moveSection,
   nextSectionId,
+  attachUploadedMediaIds,
+  heroVariantForMedia,
+  mergeSectionMediaIds,
+  prettyVariantLabel,
   removeSectionFromConfig,
+  variantsForEditor,
   replaceSectionInConfig,
   toggleMediaId,
 } from "@/lib/sites/section-edit";
@@ -213,12 +218,89 @@ describe("section-edit helpers", () => {
     expect(next.sections.some((section) => section.id === "about_01")).toBe(true);
   });
 
-  it("refuses to delete navbar, hero, or footer", () => {
+  it("refuses to delete navbar or hero, and allows deleting footer", () => {
     expect(() => removeSectionFromConfig(baseConfig, "hero_01")).toThrow(
       /can’t be deleted/i,
     );
     expect(() => removeSectionFromConfig(baseConfig, "navbar_01")).toThrow(
       /can’t be deleted/i,
     );
+    const next = removeSectionFromConfig(baseConfig, "footer_01");
+    expect(next.sections.some((section) => section.type === "footer")).toBe(
+      false,
+    );
+  });
+
+  it("labels catalog variants in plain words", () => {
+    expect(prettyVariantLabel("fullscreen-image")).toBe("Full photo");
+    expect(prettyVariantLabel("split-left")).toBe("Photo on the left");
+  });
+
+  it("keeps a photo poster when a video is attached", () => {
+    const byId = {
+      photo: { id: "photo", type: "image" as const, url: "/p.jpg", alt: "p" },
+      clip: { id: "clip", type: "video" as const, url: "/v.mp4", alt: "v" },
+    };
+    expect(mergeSectionMediaIds(["photo"], "clip", byId, { multi: false })).toEqual(
+      ["clip", "photo"],
+    );
+    expect(
+      attachUploadedMediaIds(["photo"], ["clip"], [{ type: "video/mp4" }], byId, {
+        multi: false,
+      }),
+    ).toEqual(["clip", "photo"]);
+  });
+
+  it("lets a still replace the clip on that device slot", () => {
+    const byId = {
+      photo: { id: "photo", type: "image" as const, url: "/p.jpg", alt: "p" },
+      photo2: { id: "photo2", type: "image" as const, url: "/p2.jpg", alt: "p2" },
+      clip: { id: "clip", type: "video" as const, url: "/v.mp4", alt: "v" },
+    };
+    expect(
+      mergeSectionMediaIds(["clip", "photo"], "photo2", byId, { multi: false }),
+    ).toEqual(["photo2"]);
+    expect(
+      mergeSectionMediaIds(["clip", "photo"], "photo", byId, { multi: false }),
+    ).toEqual(["photo"]);
+    expect(
+      attachUploadedMediaIds(["clip", "photo"], ["photo2"], [{ type: "image/jpeg" }], byId, {
+        multi: false,
+      }),
+    ).toEqual(["photo2"]);
+  });
+
+  it("switches the hero to video-background when a clip is attached", () => {
+    expect(
+      heroVariantForMedia("hero", "centered", ["clip"], {
+        clip: { id: "clip", type: "video", url: "/v.mp4", alt: "v" },
+      }, null, true),
+    ).toBe("video-background");
+    expect(
+      heroVariantForMedia("hero", "video-background", ["photo"], {
+        photo: { id: "photo", type: "image", url: "/p.jpg", alt: "p" },
+      }),
+    ).toBe("fullscreen-image");
+  });
+
+  it("hides video-background unless the section has a video", () => {
+    expect(
+      variantsForEditor("hero", "auto-fit", {
+        hasVideo: false,
+        currentVariant: "centered",
+      }),
+    ).not.toContain("video-background");
+    expect(
+      variantsForEditor("hero", "auto-fit", {
+        hasVideo: true,
+        currentVariant: "centered",
+      }),
+    ).toContain("video-background");
+    expect(
+      variantsForEditor("hero", "auto-fit", {
+        hasVideo: false,
+        currentVariant: "video-background",
+      }),
+    ).toContain("video-background");
   });
 });

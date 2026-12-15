@@ -14,6 +14,8 @@ import {
 import { paragraphsFromProps } from "@/lib/sites/section-copy";
 import { ResponsiveSectionImage } from "@/components/site-sections/ResponsiveSectionImage";
 import { MediaBand } from "@/components/site-sections/MediaBand";
+import { LinkedMedia } from "@/components/site-sections/LinkedText";
+import { resolvePhotoHref } from "@/lib/sites/text-hrefs";
 import { sectionPadProps } from "@/components/site-sections/mit-ui";
 import {
   SectionIntro,
@@ -77,6 +79,7 @@ export function AboutSection({
         fitFallback="contain"
         position={props.imagePosition}
         sectionHeight={props.sectionHeight}
+        href={props.imageHref}
         veil={
           veilClass ? (
             <div className={veilClass} aria-hidden />
@@ -115,7 +118,7 @@ export function AboutSection({
     return (
       <section id={id} className="bg-[var(--site-primary)]">
         <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
-          <div className={`min-w-0 max-w-prose ${sectionTextAlignClass(align)}`}>
+          <div className={`min-w-0 ${sectionTextAlignClass(align)}`}>
             <SectionIntro
               heading={heading}
               subheading={subheading}
@@ -150,6 +153,7 @@ export function AboutSection({
   };
   const imageCol = image ? (
     <div className="overflow-hidden rounded" style={imageFrame}>
+      <LinkedMedia href={resolvePhotoHref(props, image.id)}>
       {mobileImage ? (
         <ResponsiveSectionImage
           desktop={image}
@@ -170,6 +174,7 @@ export function AboutSection({
           }
         />
       )}
+      </LinkedMedia>
     </div>
   ) : (
     <div className="min-h-[220px] rounded bg-[var(--site-secondary)]/10" aria-hidden />

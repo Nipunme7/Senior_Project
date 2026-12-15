@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     supabase_anon_key: str | None = None
     supabase_service_role_key: str | None = None
     supabase_jwt_secret: str | None = None
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.8-flash"
     # Image polish / edit model for story-prototype media enhance.

@@ -197,6 +197,12 @@ export interface NavbarProps {
   brandFont?: string;
   /** Catalog font id for menu links. */
   linkFont?: string;
+  /** Menu link text color: auto | ink | accent | primary | white | muted | #hex */
+  linkColor?: string;
+  /** Solid CTA label color. */
+  ctaColor?: string;
+  /** Solid CTA fill. */
+  ctaBackgroundColor?: string;
 }
 
 /** Solid = filled chip; ghost = outline / see-through over photos. */
@@ -209,6 +215,32 @@ export type HeroHeadlineSize = "sm" | "md" | "lg" | "xl" | number;
 export type HeroSubheadlineSize = "sm" | "md" | "lg" | number;
 /** Legacy: sans | serif | italic — prefer headingFont / subheadingFont ids. */
 export type HeroTextStyle = "sans" | "serif" | "italic" | string;
+
+/** Extra owner-authored copy inside a section (paragraph or catalog button). */
+export type SectionContentBlockKind = "paragraph" | "button";
+
+export interface SectionContentBlock {
+  kind: SectionContentBlockKind;
+  /** Paragraph body, or button label. */
+  text?: string;
+  /** Button destination (#section_id or URL). */
+  href?: string;
+  /** Button fill. Default solid. */
+  style?: HeroCtaStyle;
+  align?: SectionTextAlign;
+  /** Size scale 1–60. */
+  size?: number;
+  /** Catalog font id. */
+  font?: string;
+  /** auto | ink | accent | primary | white | muted | #hex */
+  color?: string;
+  /** Button fill. Same token/hex contract as color. */
+  backgroundColor?: string;
+  /** Extra Left↔Right nudge 0–100 on top of the section offset. */
+  offsetX?: number;
+  /** Extra Up↔Down nudge 0–100. */
+  offsetY?: number;
+}
 
 /** Shared owner typography knobs (sliders + font catalog). */
 export interface SectionTypographyProps {
@@ -258,10 +290,36 @@ export interface SectionTypographyProps {
   /** Paragraphs in story/about-style sections. */
   bodyAlign?: SectionTextAlign;
   /**
+   * Extra paragraphs and buttons under the heading. Each block has its own
+   * size, align, font, color, and offset. Preferred over a flat paragraphs[].
+   */
+  contentBlocks?: SectionContentBlock[];
+  /**
    * Vertical padding / section height scale 1–10.
    * 5 = original default; 1 is short.
    */
   sectionHeight?: number;
+  /**
+   * Optional hyperlinks on named copy fields (headline, heading, …).
+   * Missing key = plain text. Catalog-rendered <a>, never owner HTML.
+   */
+  textHrefs?: Record<string, string>;
+  /** Click-through URL for this section’s main photo. */
+  imageHref?: string;
+  /** Per-photo URLs keyed by media id (gallery). */
+  mediaHrefs?: Record<string, string>;
+  /** Primary CTA chip size scale 1–60 (word height + padding). */
+  ctaSize?: number;
+  /** Second hero/CTA button size. Falls back to ctaSize. */
+  secondaryCtaSize?: number;
+  /** Primary button label color. */
+  ctaColor?: string;
+  /** Primary button fill. */
+  ctaBackgroundColor?: string;
+  /** Second button label color. */
+  secondaryCtaColor?: string;
+  /** Second button fill. */
+  secondaryCtaBackgroundColor?: string;
 }
 
 export interface HeroProps extends SectionTypographyProps {
@@ -395,6 +453,10 @@ export interface FooterProps {
   brandName?: string;
   links?: NavLink[];
   social?: SocialLinks;
+  address?: string;
+  phone?: string;
+  email?: string;
+  hours?: string;
   /** Brand / tagline size scale 1–60. */
   brandSize?: number;
   /** Footer link size scale 1–60. */
@@ -403,6 +465,16 @@ export interface FooterProps {
   linkFont?: string;
   /** Vertical padding scale 1–10 (5 = original). */
   sectionHeight?: number;
+  /** Brand block Left↔Right 0–100 (same overlay contract as other sections). */
+  brandOffsetX?: number;
+  /** Brand block Up↔Down 0–100. */
+  brandOffsetY?: number;
+  /** Location / phone / social block Left↔Right 0–100. */
+  textOffsetX?: number;
+  /** Location / phone / social block Up↔Down 0–100. */
+  textOffsetY?: number;
+  /** Optional hyperlinks on brand / tagline / copyright / contact lines. */
+  textHrefs?: Record<string, string>;
 }
 
 interface SectionBase {
@@ -425,17 +497,43 @@ interface SectionBase {
    */
   mobileMediaIds?: string[];
   /**
-   * Optional phone-only style/position overrides (e.g. textOffsetX, headingSize,
-   * imagePosition). Merged over `props` ONLY below the `md` breakpoint (<768px);
-   * tablet, laptop and desktop always use `props`. Wording/content is never
-   * overridden — only keys in PHONE_OVERRIDABLE_PROP_KEYS.
+   * Optional phone-only overrides (layout, copy, extra paragraphs). Merged over
+   * `props` ONLY below the `md` breakpoint (<768px); tablet, laptop and desktop
+   * always use `props`. Phone photos live on `mobileMediaIds`, not here.
    */
   mobileProps?: SectionMobileProps;
 }
 
 /** Scalar style values a phone can override (mirrors Pydantic). */
 export type PhoneOverrideValue = string | number | boolean;
-export type SectionMobileProps = Record<string, PhoneOverrideValue>;
+
+/** Per-block fields a phone can override (layout and copy). */
+export interface PhoneBlockLayout {
+  size?: number;
+  align?: string;
+  font?: string;
+  color?: string;
+  backgroundColor?: string;
+  offsetX?: number;
+  offsetY?: number;
+  kind?: string;
+  text?: string;
+  href?: string;
+  style?: string;
+}
+
+export type SectionMobileProps = {
+  contentBlocks?: PhoneBlockLayout[];
+  paragraphs?: string[];
+  textHrefs?: Record<string, string>;
+} & Record<
+  string,
+  | PhoneOverrideValue
+  | PhoneBlockLayout[]
+  | string[]
+  | Record<string, string>
+  | undefined
+>;
 
 export interface NavbarSectionConfig extends SectionBase {
   type: "navbar";

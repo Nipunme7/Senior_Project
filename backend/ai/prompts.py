@@ -45,8 +45,6 @@ def resolve_requested_sections(
         seen.add(value)
     if "hero" not in seen:
         fallback.insert(0, "hero")
-    if "footer" not in seen:
-        fallback.append("footer")
     return fallback
 
 

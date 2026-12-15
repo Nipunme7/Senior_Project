@@ -38,3 +38,4 @@ docs/deployment.md
 # Temporary vendor clones for MIT adaptation (not shipped)
 .tmp-hyperui/
 .tmp-mamba/
+.tmp-harbor/

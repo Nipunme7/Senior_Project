@@ -122,13 +122,12 @@ export function splitImageOffsetStyle(
 ): CSSProperties {
   const x = normalizeOffset(offsetX, 50);
   const y = normalizeOffset(offsetY, 50);
-  // Rem nudge from center — not leftover column %, so a wide photo still moves.
-  // X is larger than Y so Left/Right can travel across the section.
-  const shiftX = `${((x - 50) * 1.25).toFixed(2)}rem`;
-  const shiftY = `${((y - 50) * 0.55).toFixed(2)}rem`;
+  const span = (x - 50) * 2;
+  const shiftY = `${((y - 50) * 0.9).toFixed(2)}rem`;
   return {
     position: "relative",
-    transform: `translateX(${shiftX})`,
+    left: `${span}%`,
+    transform: `translateX(${-span}%)`,
     marginTop: shiftY,
   };
 }

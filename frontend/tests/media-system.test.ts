@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from "@/lib/media/constants";
+import { phoneBandVisual } from "@/lib/media";
 import { mediaRowsToAssets, publicMediaUrl } from "@/lib/media/resolve-rows";
 import { buildSiteMediaPath } from "@/lib/media/storage-path";
 import { validateMediaFile } from "@/lib/media/validate";
@@ -52,6 +53,35 @@ describe("buildSiteMediaPath", () => {
     );
     expect(path.startsWith("11111111-1111-1111-1111-111111111111/")).toBe(true);
     expect(path.endsWith("-weird_name__.JPG")).toBe(true);
+  });
+});
+
+describe("phoneBandVisual", () => {
+  const photo = {
+    id: "photo",
+    type: "image" as const,
+    url: "/p.jpg",
+    alt: "Still",
+  };
+  const clip = {
+    id: "clip",
+    type: "video" as const,
+    url: "/v.mp4",
+    alt: "Clip",
+  };
+  const phonePhoto = {
+    id: "phone",
+    type: "image" as const,
+    url: "/phone.jpg",
+    alt: "Phone still",
+  };
+
+  it("does not autoplay the desktop clip on phone when a still exists", () => {
+    expect(phoneBandVisual([clip, photo], [])).toEqual(photo);
+  });
+
+  it("uses the dedicated phone picture when set", () => {
+    expect(phoneBandVisual([clip, photo], [phonePhoto])).toEqual(phonePhoto);
   });
 });
 

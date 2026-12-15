@@ -43,18 +43,61 @@ describe("phone-only overrides (helpers)", () => {
     expect(next.props.imagePosition).toBe("center");
   });
 
-  it("phone content edits (wording) still go to shared props", () => {
+  it("phone content edits (wording) stay on mobileProps", () => {
     const next = applyPropsPatch(
       aboutSection(),
       { heading: "New heading", textOffsetX: 80 },
       "mobile",
     ) as AboutSectionConfig;
-    expect(next.props.heading).toBe("New heading");
+    expect(next.props.heading).toBe("Our story");
     expect(next.props.textOffsetX).toBe(50);
-    expect(next.mobileProps).toEqual({ textOffsetX: 80 });
+    expect(next.mobileProps).toEqual({
+      heading: "New heading",
+      textOffsetX: 80,
+    });
   });
 
-  it("title and paragraphs stay shared; title/image size can be phone-only", () => {
+  it("phone paragraph/button size stays on mobileProps; desktop blocks keep their size", () => {
+    const base = aboutSection({
+      props: {
+        heading: "Our story",
+        body: "Family land.",
+        contentBlocks: [
+          { kind: "paragraph", text: "Hello.", size: 4 },
+          { kind: "button", text: "Visit", href: "#contact_01", size: 5 },
+        ],
+      },
+    });
+    const next = applyPropsPatch(
+      base,
+      {
+        contentBlocks: [
+          { kind: "paragraph", text: "Hello.", size: 12 },
+          { kind: "button", text: "Visit", href: "#contact_01", size: 18 },
+        ],
+        paragraphs: ["Hello."],
+        body: "Hello.",
+      },
+      "mobile",
+    ) as AboutSectionConfig;
+    expect(next.props.contentBlocks).toEqual([
+      { kind: "paragraph", text: "Hello.", size: 4 },
+      { kind: "button", text: "Visit", href: "#contact_01", size: 5 },
+    ]);
+    expect(next.props.body).toBe("Family land.");
+    expect(next.mobileProps?.body).toBe("Hello.");
+    expect(next.mobileProps?.paragraphs).toEqual(["Hello."]);
+    expect(next.mobileProps?.contentBlocks).toEqual([
+      { size: 12 },
+      { size: 18 },
+    ]);
+    const phoneView = sectionForDevice(next, "mobile") as AboutSectionConfig;
+    expect(phoneView.props.contentBlocks?.[0]?.size).toBe(12);
+    const desktopView = sectionForDevice(next, "desktop") as AboutSectionConfig;
+    expect(desktopView.props.contentBlocks?.[0]?.size).toBe(4);
+  });
+
+  it("title, paragraphs, and size stay phone-only", () => {
     const next = applyPropsPatch(
       aboutSection(),
       {
@@ -65,11 +108,16 @@ describe("phone-only overrides (helpers)", () => {
       },
       "mobile",
     ) as AboutSectionConfig;
-    expect(next.props.titleText).toBe("Est. 1994");
-    expect(next.props.paragraphs).toEqual(["One.", "Two."]);
+    expect(next.props.titleText).toBeUndefined();
+    expect(next.props.paragraphs).toBeUndefined();
     expect(next.props.titleSize).toBeUndefined();
     expect(next.props.imageSize).toBeUndefined();
-    expect(next.mobileProps).toEqual({ titleSize: 8, imageSize: 9 });
+    expect(next.mobileProps).toEqual({
+      titleText: "Est. 1994",
+      paragraphs: ["One.", "Two."],
+      titleSize: 8,
+      imageSize: 9,
+    });
   });
 
   it.each(["desktop", "laptop", "tablet"] as const)(
@@ -98,12 +146,12 @@ describe("phone-only overrides (helpers)", () => {
     expect(hasPhoneOverrides(next)).toBe(false);
   });
 
-  it("merge applies only allowed style keys, never wording", () => {
+  it("merge applies allowed style and copy keys; unknown keys stay off", () => {
     const merged = mergePhoneProps(
       { heading: "A", textOffsetX: 50 },
-      { textOffsetX: 20, heading: "HACK" },
+      { textOffsetX: 20, heading: "Phone heading", script: "nope" },
     );
-    expect(merged).toEqual({ heading: "A", textOffsetX: 20 });
+    expect(merged).toEqual({ heading: "Phone heading", textOffsetX: 20 });
   });
 
   it("sectionForDevice shows phone values on phone only", () => {
@@ -185,7 +233,8 @@ describe("SiteRenderer applies phone overrides below md only", () => {
 
 describe("SectionEditor routes edits by active device", () => {
   function sliderFor(label: RegExp): HTMLInputElement {
-    const labelEl = screen.getByText(label).closest("label");
+    const matches = screen.getAllByText(label);
+    const labelEl = matches.at(-1)?.closest("label");
     const input = labelEl?.querySelector('input[type="range"]');
     expect(input).not.toBeNull();
     return input as HTMLInputElement;
@@ -251,12 +300,11 @@ describe("SectionEditor routes edits by active device", () => {
     );
     expect(sliderFor(/Left ← → Right/).value).toBe("15");
     expect(screen.getByText("Title")).toBeTruthy();
-    expect(screen.getByText("Paragraphs")).toBeTruthy();
     expect(sliderFor(/^Title size$/)).toBeTruthy();
     expect(sliderFor(/^Paragraph size$/)).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Reset phone layout/i }),
+      screen.getByRole("button", { name: /Match desktop again/i }),
     );
     const last = drafts.at(-1) as AboutSectionConfig;
     expect(last.mobileProps).toBeUndefined();

@@ -10,6 +10,7 @@ import { resolveMedia } from "@/lib/media";
 import { sectionWithPhoneProps } from "@/lib/sites/mobile-overrides";
 import { resolveSectionId } from "@/lib/sites/section-anchors";
 import type { MediaAsset, WebsiteConfig } from "@/lib/types/website-config";
+import { enrichFooterFromSite } from "@/lib/sites/footer-ready";
 
 /** Inputs required to render a generated site from structured data. */
 export interface SiteRendererProps {
@@ -70,7 +71,8 @@ export function SiteRenderer({
   // Phone-only style/position overrides (mobileProps) apply below md ONLY.
   const isPhone = usePhoneViewport();
 
-  const renderable = config.sections.filter(
+  const renderConfig = enrichFooterFromSite(config);
+  const renderable = renderConfig.sections.filter(
     (section) => Boolean(componentMap[section.type]),
   );
 
@@ -79,7 +81,7 @@ export function SiteRenderer({
     if (!anchor) return;
     const href = anchor.getAttribute("href");
     if (!href?.startsWith("#")) return;
-    if (scrollToHashTarget(href, config.sections)) {
+    if (scrollToHashTarget(href, renderConfig.sections)) {
       event.preventDefault();
     }
   }
@@ -104,7 +106,7 @@ export function SiteRenderer({
             className={`site-shell font-sans antialiased ${templateClass}${
               studioChrome ? " site-shell--studio" : " site-min-screen"
             }`}
-            data-site={config.siteName}
+            data-site={renderConfig.siteName}
             data-style={theme.style}
             data-template={theme.templateId ?? "auto-detail"}
             data-chrome={chrome}

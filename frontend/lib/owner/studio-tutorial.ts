@@ -1,8 +1,10 @@
 export type StudioTutorialTarget =
   | "preview"
+  | "devices"
   | "sections"
   | "add-section"
   | "edit"
+  | "photos"
   | "guide"
   | "next";
 
@@ -20,43 +22,57 @@ export const STUDIO_TUTORIAL_STORAGE_KEY = "sitecraft.studioTutorial.v1";
 export const STUDIO_TUTORIAL_STEPS: StudioTutorialStep[] = [
   {
     id: "welcome",
-    title: "This is your live site",
-    body: "Everything below is the real page visitors will see. You’ll shape it one piece at a time — no coding.",
+    title: "This is the live page",
+    body: "The big preview is exactly what visitors see. Change something in Edit and it shows up here. No code.",
     target: "preview",
-    hint: "Press Space or click Continue",
+    hint: "Press Space, Enter, or Continue",
+  },
+  {
+    id: "devices",
+    title: "Phone, tablet, laptop, desktop",
+    body: "Use those four buttons to switch views. Layout, photos, type size, and wording you change in Phone stay on phones. Tablet, laptop, and desktop keep their own look.",
+    target: "devices",
+    hint: "Press to continue",
   },
   {
     id: "sections",
-    title: "Start with Top menu, then Main",
-    body: "Those tabs are the only sections on the page right now. Open Top menu first, then the main front section.",
+    title: "One tab is one section",
+    body: "Top menu, Main, Story, Visit — each tab is a block on the page. Click a tab, then Edit. Reorder with the arrows on the tab.",
     target: "sections",
     hint: "Press to continue",
   },
   {
     id: "edit",
-    title: "Edit opens the drawer",
-    body: "Hit Edit to change the brand name, headline, photos, and buttons for the selected section.",
+    title: "Edit is where you write and place",
+    body: "Open Edit to change headings, paragraphs, colors, fonts, and the Left ↔ Right / Up ↔ Down sliders. How this works inside the drawer walks through photos, links, and alignment. Save in the drawer keeps the section.",
     target: "edit",
     hint: "Press to continue",
   },
   {
+    id: "photos",
+    title: "Photos are per view",
+    body: "Photos opens the library for this section. In Phone view, pick a phone-only photo so it does not replace the desktop picture. In Desktop / Laptop / Tablet, you are editing the shared photo.",
+    target: "photos",
+    hint: "Press to continue",
+  },
+  {
     id: "add",
-    title: "Add sections when you’re ready",
-    body: "Offer, Story, Gallery, Visit — none of those show up until you add them. + Section drops in an empty block you fill yourself.",
+    title: "Add a section when you need it",
+    body: "+ Section inserts Offer, Story, Gallery, Visit, and more. Ready-made uses a template; blank is a photo with your own heading.",
     target: "add-section",
     hint: "Press to continue",
   },
   {
     id: "guide",
-    title: "Guide is your gold path",
-    body: "Open Guide anytime for suggested next moves from your brief. It never writes the site for you — it only points.",
+    title: "Guide is optional hints",
+    body: "Guide suggests a next move from your brief. It never rewrites the site. Open Tutorial anytime to see this walkthrough again.",
     target: "guide",
     hint: "Press to continue",
   },
   {
-    id: "finish",
-    title: "You’re ready",
-    body: "Begin with the top menu, then the main page. When those feel right, add the next section.",
+    id: "save",
+    title: "Save, then publish when you’re happy",
+    body: "Save keeps a draft. Publish (when you have it) puts the site live. Reset restores the draft from when you opened studio.",
     target: "next",
     hint: "Press to start building",
   },

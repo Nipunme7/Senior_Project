@@ -81,6 +81,10 @@ def test_validate_accepts_about_title_paragraphs_and_image_size(client):
                     "titleSize": 4,
                     "body": "We farm the hills.\n\nCome sit on the patio.",
                     "paragraphs": ["We farm the hills.", "Come sit on the patio."],
+                    "contentBlocks": [
+                        {"kind": "paragraph", "text": "We farm the hills.", "align": "left", "size": 5},
+                        {"kind": "button", "text": "Visit", "href": "#contact_01", "style": "solid"},
+                    ],
                     "bodySize": 5,
                     "imageSize": 8,
                     "imageOffsetX": 20,
@@ -99,6 +103,9 @@ def test_validate_accepts_about_title_paragraphs_and_image_size(client):
     about = parsed.sections[0].props
     assert about.titleText == "Est. 1994"
     assert about.paragraphs == ["We farm the hills.", "Come sit on the patio."]
+    assert about.contentBlocks is not None
+    assert about.contentBlocks[1].kind == "button"
+    assert about.contentBlocks[1].href == "#contact_01"
     assert about.imageSize == 8
     assert about.headingAlign == "center"
     assert about.bodyAlign == "left"

@@ -8,7 +8,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { normalizeSizeScale } from "@/lib/fonts/site-fonts";
 
 const mitBtnBase =
-  "box-border inline-flex min-h-11 max-w-full shrink-0 items-center justify-center rounded border px-5 py-2.5 text-center text-sm font-medium leading-snug shadow-sm transition-colors sm:min-h-12 sm:px-6 sm:text-base";
+  "box-border inline-flex max-w-full shrink-0 items-center justify-center rounded border text-center font-medium shadow-sm transition-colors";
 
 /** Shared horizontal alignment for CTA groups (left / center / right). */
 export function ctaAlignClass(align: "left" | "center" | "right"): string {
@@ -91,6 +91,18 @@ export function sectionPadStyle(
 }
 
 export const mitSectionPad = `${mitSectionXPad} py-10 sm:py-14 lg:py-20`;
+
+/**
+ * Footer overlay height. Same rem in studio, preview, and live.
+ * Unset / 1 starts compact (~8rem). Drag the slider up for more Up↔Down room
+ * (10 → ~40rem). Other sections still default height 5; footer only uses 1.
+ */
+export function footerStageMinRem(
+  scale: number | string | undefined | null,
+): string {
+  const n = normalizeSectionHeight(scale, 1);
+  return `${(8 + (n - 1) * 3.55).toFixed(2)}rem`;
+}
 
 /** Use explicit rem padding only after the owner sets sectionHeight. */
 export function sectionPadProps(

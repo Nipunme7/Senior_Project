@@ -277,3 +277,20 @@ class StudioCoachResponse(BaseModel):
     summary: str
     steps: list[StudioCoachStep]
     source: str = "deterministic"
+
+
+class SectionTipsRequest(BaseModel):
+    """Advice-only tips for the open studio section."""
+
+    sectionType: str = Field(min_length=1)
+    sectionTitle: str | None = None
+    businessName: str | None = None
+    businessType: str | None = None
+    # Owner inspiration screenshot (data:image/...;base64,...)
+    referenceImageDataUrl: str | None = None
+    # Snapshot of the current rendered section
+    sectionImageDataUrl: str | None = None
+
+
+class SectionTipsResponse(BaseModel):
+    tips: list[str]

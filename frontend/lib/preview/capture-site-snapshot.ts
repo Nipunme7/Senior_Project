@@ -22,6 +22,24 @@ export async function captureSiteSnapshot(
   return downsampleDataUrl(dataUrl, 0.55);
 }
 
+/** JPEG of one section inside the same-origin studio preview iframe. */
+export async function capturePreviewSection(
+  iframe: HTMLIFrameElement | null | undefined,
+  sectionId: string,
+): Promise<string | null> {
+  const doc = iframe?.contentDocument;
+  if (!doc) return null;
+  const el =
+    (doc.getElementById(sectionId) as HTMLElement | null) ??
+    doc.body;
+  if (!el) return null;
+  try {
+    return await captureSiteSnapshot(el);
+  } catch {
+    return null;
+  }
+}
+
 async function downsampleDataUrl(dataUrl: string, quality: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const image = new Image();

@@ -109,8 +109,7 @@ export const SECTION_OPTIONS: SectionOption[] = [
   {
     type: "footer",
     label: "Footer",
-    description: "Closing bar with copyright and tagline",
-    required: true,
+    description: "Location, phone, hours, social, and copyright — add only if you want it",
   },
 ];
 
@@ -121,7 +120,6 @@ export const DEFAULT_SECTION_TYPES: SectionType[] = [
   "services",
   "about",
   "contact",
-  "footer",
 ];
 
 export type BrandColorCount = 1 | 2 | 3;

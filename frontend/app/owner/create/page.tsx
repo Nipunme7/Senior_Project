@@ -16,6 +16,7 @@ import {
   BackendApiError,
   createDraftSkeleton,
   enhanceOwnerImage,
+  fetchSectionTips,
   fetchStudioCoachPlan,
   generateSiteConfig,
   recommendFromReference,
@@ -39,7 +40,6 @@ import {
   hrefFromNavLink,
   navLinksFromHints,
   pruneConfigToNavAndStarter,
-  referenceMatchTips,
   sectionsFromNavLinks,
   stubSectionForType,
   studioBeatsForSections,
@@ -47,6 +47,7 @@ import {
   type EditableNavLink,
 } from "@/lib/owner/guided-beats";
 import { withShowFullPhotos } from "@/lib/media/image-fit";
+import { shouldPushSectionDraftUndo } from "@/lib/owner/studio-history";
 import {
   STORY_GENERATION_HINT,
   STORY_MIN_PHOTOS_PER_BEAT,
@@ -101,8 +102,10 @@ import {
 } from "@/lib/templates/site-templates";
 import {
   createOwnerSite,
+  deleteOwnerSite,
   listOwnedSites,
   publishOwnerSite,
+  sitesAfterDelete,
   updateOwnerSiteConfig,
 } from "@/lib/sites/owner-sites";
 import {
@@ -183,13 +186,13 @@ export default function OwnerCreatePage() {
   const [aiColorLabel, setAiColorLabel] = useState<string | null>(null);
   const [aiColorRationale, setAiColorRationale] = useState<string | null>(null);
   const [aiColorsBusy, setAiColorsBusy] = useState(false);
-  const [guideTips, setGuideTips] = useState<string[]>(() =>
-    referenceMatchTips(),
-  );
   const [enhancingId, setEnhancingId] = useState<string | null>(null);
   const [activePhotoRole, setActivePhotoRole] =
     useState<StoryPhotoRole>("front");
   const [referenceFile, setReferenceFile] = useState<File | null>(null);
+  const [referenceImageDataUrl, setReferenceImageDataUrl] = useState<
+    string | null
+  >(null);
   const [referenceBusy, setReferenceBusy] = useState(false);
   const [referenceRationale, setReferenceRationale] = useState<string | null>(
     null,
@@ -209,6 +212,7 @@ export default function OwnerCreatePage() {
   const [visualQaRunning, setVisualQaRunning] = useState(false);
   const [pendingVisualQa, setPendingVisualQa] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deletingSite, setDeletingSite] = useState(false);
   const [generated, setGenerated] = useState(false);
   const [editConfig, setEditConfig] = useState<WebsiteConfig | null>(null);
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
@@ -284,7 +288,27 @@ export default function OwnerCreatePage() {
     }
     setStudioCanUndo(studioUndoStackRef.current.length > 0);
     restoreStudioConfig(previous);
-    setStudioNotice("Undid last studio change.");
+    setStudioNotice(null);
+    const supabase = createBrowserSupabaseClient();
+    if (supabase && site) {
+      void updateOwnerSiteConfig(
+        supabase,
+        site.id,
+        previous,
+        inspiration.style,
+      ).then(
+        (updated) => {
+          setSite(updated);
+        },
+        (err: unknown) => {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Undid in studio, but the saved draft could not be updated.",
+          );
+        },
+      );
+    }
   }
 
   function onStudioReset() {
@@ -311,12 +335,12 @@ export default function OwnerCreatePage() {
       "Reset the studio to when you opened it? You can Undo once after reset.",
     );
     if (!confirmed) {
-      setStudioNotice("Reset cancelled.");
+      setStudioNotice(null);
       return;
     }
     pushStudioUndo(current);
     restoreStudioConfig(baseline);
-    setStudioNotice("Reset to the starting version.");
+    setStudioNotice(null);
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -472,6 +496,9 @@ export default function OwnerCreatePage() {
     studioStarterCleanedRef.current = false;
     setStudioCanUndo(false);
     setStudioCanReset(false);
+    setReferenceFile(null);
+    setReferenceImageDataUrl(null);
+    setReferenceRationale(null);
     setBusinessName("");
     setSlug("");
     setSlugTouched(false);
@@ -497,7 +524,7 @@ export default function OwnerCreatePage() {
     mediaFitMigratedRef.current = false;
     setSelectedSectionId(null);
     setError(null);
-    setStatus("New website — enter details, then Save draft & continue.");
+    setStatus(null);
     setStep(1);
   }
 
@@ -535,9 +562,6 @@ export default function OwnerCreatePage() {
           return;
         }
         setSites(owned);
-        if (owned[0]) {
-          await loadSiteIntoWizard(owned[0]);
-        }
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : "Failed to load sites.");
@@ -552,7 +576,7 @@ export default function OwnerCreatePage() {
     return () => {
       active = false;
     };
-  }, [router, loadSiteIntoWizard]);
+  }, [router]);
 
   const services = useMemo(
     () =>
@@ -662,7 +686,7 @@ export default function OwnerCreatePage() {
           fileName,
         ),
       });
-      setStatus(`AI polished photo saved as ${uploaded.description}.`);
+      setStatus(null);
       await refreshMedia(draft.id);
     } catch (err) {
       if (err instanceof BackendApiError) {
@@ -701,12 +725,7 @@ export default function OwnerCreatePage() {
     setError(null);
     setStatus(null);
     try {
-      const result = await ensureDraftSite();
-      setStatus(
-        result.created
-          ? `Draft created for “${result.site.business_name}” · /site/${result.site.slug}`
-          : `Draft ready for “${result.site.business_name}” · /site/${result.site.slug}`,
-      );
+      await ensureDraftSite();
       // Skip navbar wizard — menu is edited in Studio.
       await onStartSectionStudio();
     } catch (err) {
@@ -743,6 +762,7 @@ export default function OwnerCreatePage() {
           );
         }
         imageDataUrl = compressed;
+        setReferenceImageDataUrl(compressed);
       }
       const result = await recommendFromReference(token, {
         businessName: businessName.trim() || undefined,
@@ -766,14 +786,9 @@ export default function OwnerCreatePage() {
       setAiColorLabel("From reference");
       setAiColorRationale(result.rationale);
       setReferenceRationale(result.rationale);
-      setGuideTips(referenceMatchTips(result.rationale));
       const nextLinks = navLinksFromHints(result.navHints);
       setNavLinks(nextLinks);
-      setStatus(
-        imageDataUrl
-          ? `Matched screenshot to “${result.templateId}”. ${result.rationale}`
-          : `Locked curated look to “${result.templateId}”. ${result.rationale}`,
-      );
+      setStatus(null);
     } catch (err) {
       if (err instanceof BackendApiError) {
         setError(err.message);
@@ -890,8 +905,7 @@ export default function OwnerCreatePage() {
           (section) => section.type === "navbar",
         );
         if (navbar) setSelectedSectionId(navbar.id);
-        setStudioNotice("Guide ready — start with the top menu, then the main page.");
-        setStatus("Guide ready — start with the top menu, then the main page.");
+        setStudioNotice(null);
         setStep(4);
         return;
       }
@@ -971,8 +985,7 @@ export default function OwnerCreatePage() {
         setActivePhotoRole(firstBeat.storyRole);
       }
       setGenerated(true);
-      setStudioNotice("Guide ready — start with the top menu, then the main page.");
-      setStatus("Guide ready — start with the top menu, then the main page.");
+      setStudioNotice(null);
       setStep(4);
     } catch (err) {
       if (err instanceof BackendApiError) {
@@ -1011,9 +1024,20 @@ export default function OwnerCreatePage() {
       pushStudioUndo(editConfig);
     }
 
+    if (sectionType === "footer") {
+      const existingFooter = editConfig.sections.find(
+        (section) => section.type === "footer",
+      );
+      if (existingFooter) {
+        setSelectedSectionId(existingFooter.id);
+        setStatus("Footer is already on the site — edit it from the Footer tab.");
+        return;
+      }
+    }
+
     const stub = stubSectionForType(sectionType, brand);
     stub.id = nextSectionId(sectionType, editConfig.sections);
-    stub.title = sectionName;
+    stub.title = sectionType === "footer" ? "Footer" : sectionName;
     stub.studioMode = fill === "blank" ? "blank" : "ready";
     if (fill === "blank") {
       // Custom page — same idea as the main front: full-bleed photo + copy.
@@ -1024,6 +1048,25 @@ export default function OwnerCreatePage() {
         imageFit: "contain",
         imagePosition: "center",
         mediaVeil: "light",
+      };
+    } else if (sectionType === "footer") {
+      const contact = editConfig.sections.find(
+        (section) => section.type === "contact",
+      );
+      const from = (contact?.props ?? {}) as Record<string, unknown>;
+      stub.variant = "mega-columns";
+      stub.props = {
+        brandName: brand,
+        copyright: `© ${brand}`,
+        sectionHeight: 1,
+        address: typeof from.address === "string" ? from.address : undefined,
+        phone: typeof from.phone === "string" ? from.phone : undefined,
+        email: typeof from.email === "string" ? from.email : undefined,
+        hours: typeof from.hours === "string" ? from.hours : undefined,
+        social:
+          from.social && typeof from.social === "object"
+            ? (from.social as { [key: string]: string | undefined })
+            : undefined,
       };
     } else if (
       sectionType === "about" ||
@@ -1049,14 +1092,17 @@ export default function OwnerCreatePage() {
       stub,
       input.afterSectionId ?? selectedSectionId,
     );
-    const nextNavLinks: EditableNavLink[] = [
-      ...navLinks,
-      {
-        label: sectionName,
-        mode: "page",
-        target: stub.id,
-      },
-    ];
+    const nextNavLinks: EditableNavLink[] =
+      sectionType === "footer"
+        ? navLinks
+        : [
+            ...navLinks,
+            {
+              label: sectionName,
+              mode: "page",
+              target: stub.id,
+            },
+          ];
     setNavLinks(nextNavLinks);
     const nextConfig = applyNavLinksToExistingConfig(placed, nextNavLinks, {
       brandName: brand,
@@ -1066,11 +1112,7 @@ export default function OwnerCreatePage() {
     editConfigRef.current = nextConfig;
     setEditConfig(nextConfig);
     setSelectedSectionId(stub.id);
-    setStatus(
-      fill === "blank"
-        ? `Added custom page “${sectionName}” — add a photo, heading, and subheading.`
-        : `Added “${sectionName}” with a ready-made layout — customize it.`,
-    );
+    setStatus(null);
 
     const supabase = createBrowserSupabaseClient();
     if (supabase && site) {
@@ -1108,7 +1150,7 @@ export default function OwnerCreatePage() {
       `Delete “${target.title?.trim() || target.type}”? You can Undo once after.`,
     );
     if (!confirmed) {
-      setStudioNotice("Delete cancelled.");
+      setStudioNotice(null);
       return;
     }
 
@@ -1137,9 +1179,7 @@ export default function OwnerCreatePage() {
       remaining.find((section) => section.type === "navbar") ??
       nextConfig.sections[0];
     setSelectedSectionId(fallback?.id ?? null);
-    setStudioNotice(
-      `Deleted ${target.title?.trim() || target.type}.`,
-    );
+    setStudioNotice(null);
 
     const supabase = createBrowserSupabaseClient();
     if (supabase && site) {
@@ -1220,7 +1260,7 @@ export default function OwnerCreatePage() {
         setSite(updated);
       }
       setEditConfig(themed);
-      setStatus(`Updated ${selectedSectionId}.`);
+      setStatus(null);
     } catch (err) {
       if (err instanceof BackendApiError) {
         setError(err.message);
@@ -1248,7 +1288,7 @@ export default function OwnerCreatePage() {
     const next = studioSections[index + 1];
     if (!next) {
       setStep(5);
-      setStatus("Studio complete — review the full site.");
+      setStatus(null);
       return;
     }
     setSelectedSectionId(next.id);
@@ -1292,7 +1332,7 @@ export default function OwnerCreatePage() {
     setDeletingId(row.id);
     try {
       await deleteSiteMedia(supabase, row);
-      setStatus(`Deleted “${label}”.`);
+      setStatus(null);
       if (site) {
         await refreshMedia(site.id);
       }
@@ -1365,26 +1405,11 @@ export default function OwnerCreatePage() {
         uploadedCount += 1;
       }
       setMediaDescription("");
-      setStatus(
-        `Uploaded ${uploadedCount} photo${uploadedCount === 1 ? "" : "s"} to ${roleMeta.label}.`,
-      );
+      setStatus(null);
       await refreshMedia(draft.id);
 
-      // Attach to the live studio config (ref stays current across async gaps).
-      const currentConfig = editConfigRef.current;
-      const sectionId = selectedSectionId;
-      if (currentConfig && sectionId && uploadedIds.length > 0) {
-        const section = currentConfig.sections.find(
-          (item) => item.id === sectionId,
-        );
-        if (section) {
-          const nextIds = [...(section.mediaIds ?? []), ...uploadedIds];
-          const nextSection = { ...section, mediaIds: nextIds } as SiteSection;
-          const nextConfig = replaceSectionInConfig(currentConfig, nextSection);
-          editConfigRef.current = nextConfig;
-          setEditConfig(nextConfig);
-        }
-      }
+      // Do not attach IDs here. SectionEditor assigns desktop vs phone slots
+      // so a Phone-view upload cannot overwrite tablet/laptop/desktop photos.
       return uploadedIds;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
@@ -1567,9 +1592,7 @@ export default function OwnerCreatePage() {
         current.map((row) => (row.id === updated.id ? updated : row)),
       );
       setEditConfig(fixed);
-      setStatus(
-        `Visual QA passed. Layout reviewed across ${qa.sectionCount} sections.`,
-      );
+      setStatus(null);
       return true;
     } catch (err) {
       if (err instanceof BackendApiError) {
@@ -1634,9 +1657,7 @@ export default function OwnerCreatePage() {
     editConfigRef.current = pruned;
     setEditConfig(pruned);
     markStudioBaseline(pruned);
-    setStudioNotice(
-      "Removed Contact — add sections with + Section when you’re ready.",
-    );
+    setStudioNotice(null);
     if (site) {
       const supabase = createBrowserSupabaseClient();
       if (supabase) {
@@ -1670,7 +1691,8 @@ export default function OwnerCreatePage() {
   }, [pendingVisualQa, editConfig, step, runVisualQaPass]);
 
   async function onSaveSection(nextSection: SiteSection) {
-    if (!site || !editConfig) {
+    const current = editConfigRef.current ?? editConfig;
+    if (!site || !current) {
       setError("No draft config to update.");
       return;
     }
@@ -1685,7 +1707,7 @@ export default function OwnerCreatePage() {
     setStatus(null);
     try {
       const nextConfig = withWorkingScrollNav(
-        replaceSectionInConfig(editConfig, nextSection),
+        replaceSectionInConfig(current, nextSection),
         navLinks,
       );
       nextConfig.theme = {
@@ -1699,10 +1721,12 @@ export default function OwnerCreatePage() {
         validated.config,
       );
       setSite(updated);
-      setEditConfig(withWorkingScrollNav(validated.config, navLinks));
-      setStatus(
-        `Saved ${sectionLabel(nextSection)}. Visual QA will run again before publish.`,
-      );
+      const saved = withWorkingScrollNav(validated.config, navLinks);
+      editConfigRef.current = saved;
+      setEditConfig(saved);
+      // Next edits are a new undo group, starting from this saved version.
+      studioDraftCheckpointSectionRef.current = null;
+      setStatus(null);
     } catch (err) {
       if (err instanceof BackendApiError) {
         setError(err.message);
@@ -1713,6 +1737,45 @@ export default function OwnerCreatePage() {
       setSavingSection(false);
     }
   }
+
+  const loadSectionTips = useCallback(
+    async (input: {
+      sectionType: string;
+      sectionId: string;
+      sectionTitle?: string;
+      sectionImageDataUrl?: string | null;
+    }) => {
+      const supabase = createBrowserSupabaseClient();
+      if (!supabase) return [];
+      const {
+        data: { session },
+      } = await supabase.auth.refreshSession();
+      const token = session?.access_token;
+      if (!token) return [];
+      let reference = referenceImageDataUrl;
+      if (!reference && referenceFile) {
+        reference = await fileToCompressedDataUrl(referenceFile);
+        if (reference) setReferenceImageDataUrl(reference);
+      }
+      const result = await fetchSectionTips(token, {
+        sectionType: input.sectionType,
+        sectionTitle: input.sectionTitle,
+        businessName:
+          businessName.trim() || site?.business_name || "My Business",
+        businessType: businessType.trim() || undefined,
+        referenceImageDataUrl: reference,
+        sectionImageDataUrl: input.sectionImageDataUrl,
+      });
+      return result.tips ?? [];
+    },
+    [
+      referenceImageDataUrl,
+      referenceFile,
+      businessName,
+      businessType,
+      site?.business_name,
+    ],
+  );
 
   function onBrandCountChange(count: BrandColorCount) {
     setColorMode("custom");
@@ -1809,11 +1872,7 @@ export default function OwnerCreatePage() {
       ]);
       setAiColorLabel(result.label);
       setAiColorRationale(result.rationale || null);
-      setStatus(
-        imageDataUrls.length
-          ? `AI colors from ${result.imageCount || imageDataUrls.length} image${(result.imageCount || imageDataUrls.length) === 1 ? "" : "s"}: ${result.label}.`
-          : `AI colors from your ${inspiration.title} look: ${result.label}.`,
-      );
+      setStatus(null);
     } catch (err) {
       if (err instanceof BackendApiError) {
         setError(err.message);
@@ -1868,6 +1927,45 @@ export default function OwnerCreatePage() {
     }
   }
 
+  async function onDeleteWebsite() {
+    if (!site || !user) {
+      setError("Pick a saved website to delete.");
+      return;
+    }
+    const label = site.business_name.trim() || site.slug;
+    if (
+      !window.confirm(
+        `Delete “${label}”? This removes the website and its photos. It cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+
+    const supabase = createBrowserSupabaseClient();
+    if (!supabase) {
+      setError("Supabase is not configured.");
+      return;
+    }
+
+    setError(null);
+    setStatus(null);
+    setDeletingSite(true);
+    try {
+      await deleteOwnerSite(supabase, user.id, site.id);
+      const { remaining, next } = sitesAfterDelete(sites, site.id);
+      setSites(remaining);
+      if (next) {
+        await loadSiteIntoWizard(next);
+      } else {
+        startNewWebsite();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete website.");
+    } finally {
+      setDeletingSite(false);
+    }
+  }
+
   async function onSignOut() {
     const supabase = createBrowserSupabaseClient();
     await supabase?.auth.signOut();
@@ -1901,9 +1999,7 @@ export default function OwnerCreatePage() {
                   const next = sites.find((row) => row.id === event.target.value);
                   if (next) {
                     void loadSiteIntoWizard(next);
-                    setStatus(
-                      `Switched to “${next.business_name}” (/site/${next.slug}).`,
-                    );
+                    setStatus(null);
                   }
                 }}
               >
@@ -1918,13 +2014,23 @@ export default function OwnerCreatePage() {
               </select>
             </label>
           </div>
-          <button
-            type="button"
-            onClick={startNewWebsite}
-            className="owner-btn-primary"
-          >
-            New website
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={startNewWebsite}
+              className="owner-btn-primary"
+            >
+              New website
+            </button>
+            <button
+              type="button"
+              onClick={() => void onDeleteWebsite()}
+              disabled={!site || deletingSite}
+              className="owner-btn-ghost text-[#b91c1c] disabled:opacity-50"
+            >
+              {deletingSite ? "Deleting…" : "Delete website"}
+            </button>
+          </div>
         </section>
 
         <header className="mt-10 max-w-2xl">
@@ -1935,9 +2041,9 @@ export default function OwnerCreatePage() {
             Save a draft, generate the site, then edit each section&apos;s copy and
             photos before you publish. Use New website for another business.
           </p>
-          {site ? (
-            <p className="owner-alert-ok mt-4 inline-block text-sm">
-              Active: {site.business_name} · /site/{site.slug} · {site.status}
+          {site ? null : sites.length > 0 ? (
+            <p className="mt-4 text-sm owner-muted-text">
+              Choose a website from Active site to edit it, or start a new one.
             </p>
           ) : (
             <p className="mt-4 text-sm owner-muted-text">
@@ -2272,19 +2378,15 @@ export default function OwnerCreatePage() {
               const previous = editConfigRef.current;
               if (!previous) return;
               const checkpointId = studioDraftCheckpointSectionRef.current;
+              if (shouldPushSectionDraftUndo(checkpointId, section.id)) {
+                pushStudioUndo(previous);
+                studioDraftCheckpointSectionRef.current = section.id;
+              }
               const prior =
                 previous.sections.find((item) => item.id === section.id) ??
                 (checkpointId
                   ? previous.sections.find((item) => item.id === checkpointId)
                   : undefined);
-              if (!prior || checkpointId !== section.id) {
-                if (prior && checkpointId !== prior.id) {
-                  // fall through
-                } else if (studioDraftCheckpointSectionRef.current !== section.id) {
-                  pushStudioUndo(previous);
-                }
-                studioDraftCheckpointSectionRef.current = section.id;
-              }
               if (section.type === "navbar") {
                 const links = (
                   section.props as {
@@ -2388,15 +2490,7 @@ export default function OwnerCreatePage() {
             }}
             onContinue={onStudioContinue}
             canContinue={studioCanContinue()}
-            referenceTips={guideTips}
-            guideExtra={
-              <p className="text-sm text-[#475569]">
-                Use <strong>Add image</strong>, optional{" "}
-                <strong>Phone photo</strong>, and{" "}
-                <strong>Rewrite this section with AI</strong> in the editor —
-                all apply only to this page.
-              </p>
-            }
+            onLoadSectionTips={loadSectionTips}
           />
         ) : null}
 

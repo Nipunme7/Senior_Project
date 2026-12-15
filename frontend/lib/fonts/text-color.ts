@@ -62,6 +62,30 @@ export function resolveTextColorCss(
   }
 }
 
+/** Inline paint for catalog buttons. `auto` leaves the default classes. */
+export function catalogButtonPaintStyle(input: {
+  color?: string | null;
+  background?: string | null;
+}): {
+  color?: string;
+  backgroundColor?: string;
+  borderColor?: string;
+} {
+  const color = resolveTextColorCss(input.color);
+  const background = resolveTextColorCss(input.background);
+  const style: {
+    color?: string;
+    backgroundColor?: string;
+    borderColor?: string;
+  } = {};
+  if (color) style.color = color;
+  if (background) {
+    style.backgroundColor = background;
+    style.borderColor = background;
+  }
+  return style;
+}
+
 export function textColorLabel(value: string | undefined | null): string {
   const normalized = normalizeTextColor(value, "auto");
   switch (normalized) {

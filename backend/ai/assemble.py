@@ -266,7 +266,29 @@ def _default_props(
             props["social"] = social
         return props
     if section_type == "footer":
-        return {"brandName": business_name, "copyright": f"© {business_name}"}
+        props: dict[str, Any] = {
+            "brandName": business_name,
+            "copyright": f"© {business_name}",
+        }
+        for key in ("phone", "email", "address", "hours"):
+            value = brief.get(key)
+            if value:
+                props[key] = value
+        social = {
+            key: brief[key]
+            for key in (
+                "instagram",
+                "facebook",
+                "twitter",
+                "linkedin",
+                "tiktok",
+                "youtube",
+            )
+            if brief.get(key)
+        }
+        if social:
+            props["social"] = social
+        return props
     return {}
 
 

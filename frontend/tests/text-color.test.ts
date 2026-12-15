@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  catalogButtonPaintStyle,
   normalizeTextColor,
   resolveTextColorCss,
   textColorLabel,
@@ -34,5 +35,16 @@ describe("text-color", () => {
     expect(textColorLabel("accent")).toBe("Accent");
     expect(textColorSwatch("accent", theme)).toBe("#c45c26");
     expect(textColorSwatch("auto", theme, "white")).toBe("#ffffff");
+  });
+
+  it("paints catalog buttons only when color is set", () => {
+    expect(catalogButtonPaintStyle({})).toEqual({});
+    expect(
+      catalogButtonPaintStyle({ color: "white", background: "accent" }),
+    ).toEqual({
+      color: "#ffffff",
+      backgroundColor: "var(--site-accent)",
+      borderColor: "var(--site-accent)",
+    });
   });
 });

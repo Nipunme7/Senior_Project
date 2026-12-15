@@ -27,6 +27,8 @@ interface TextColorPickerProps {
    * field = full labeled control (legacy).
    */
   variant?: "inline" | "field";
+  /** Short word on the compact trigger. Default Color. */
+  triggerLabel?: string;
 }
 
 const BRAND_OPTIONS: {
@@ -52,6 +54,7 @@ export function TextColorPicker({
   theme,
   autoPreview = "ink",
   variant = "inline",
+  triggerLabel = "Color",
 }: TextColorPickerProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -189,7 +192,7 @@ export function TextColorPicker({
           aria-expanded={open}
           aria-controls={listId}
           aria-label={`${label} color`}
-          title={`${label} color: ${textColorLabel(current)}`}
+          title={`${label}: ${textColorLabel(current)}`}
           onClick={() => setOpen((v) => !v)}
           className="inline-flex items-center gap-1.5 rounded-md border border-[#e2e8f0] bg-white px-2 py-1 text-[11px] font-medium text-[#475569] hover:border-[#cbd5e1]"
         >
@@ -198,7 +201,7 @@ export function TextColorPicker({
             style={{ backgroundColor: swatch }}
             aria-hidden
           />
-          Color
+          {triggerLabel}
         </button>
         {panel}
       </div>

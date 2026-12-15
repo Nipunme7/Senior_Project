@@ -83,9 +83,12 @@ describe("split image size", () => {
     const right = splitImageOffsetStyle(100, 50);
     const up = splitImageOffsetStyle(50, 0);
     const down = splitImageOffsetStyle(50, 100);
-    expect(center.transform).toBe("translateX(0.00rem)");
-    expect(left.transform).toBe("translateX(-62.50rem)");
-    expect(right.transform).toBe("translateX(62.50rem)");
+    expect(center.left).toBe("0%");
+    expect(center.transform).toBe("translateX(0%)");
+    expect(left.left).toBe("-100%");
+    expect(left.transform).toBe("translateX(100%)");
+    expect(right.left).toBe("100%");
+    expect(right.transform).toBe("translateX(-100%)");
     expect(Number.parseFloat(String(up.marginTop))).toBeLessThan(0);
     expect(Number.parseFloat(String(down.marginTop))).toBeGreaterThan(0);
   });
