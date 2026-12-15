@@ -83,12 +83,16 @@ export const WINNESHIEK_RECOVERY_CONFIG: WebsiteConfig = {
       },
       props: {
         heading: "OUR WINES",
+        subheading: "CURATED SELECTIONS OF HANDCRAFTED WINES",
         body: "",
         headingSize: 11,
         subheadingSize: 12,
         headingFont: "cormorant",
-        textOffsetX: 38,
-        textOffsetY: 5,
+        textAlign: "center",
+        headingAlign: "center",
+        subheadingAlign: "center",
+        textOffsetX: 50,
+        textOffsetY: 28,
         imageFit: "contain",
         imagePosition: "center",
         mediaVeil: "light",
@@ -197,7 +201,14 @@ function visitCopyIsThin(config: WebsiteConfig): boolean {
   const story = config.sections.find((section) => section.id === "about_01");
   const storyBody =
     story && story.type === "about" ? String(story.props.body ?? "") : "";
-  return blocks.length < 2 || storyBody.length < 80;
+  const wines = config.sections.find((section) => section.id === "services_01");
+  const winesSub =
+    wines && wines.type === "about" ? String(wines.props.subheading ?? "") : "";
+  return (
+    blocks.length < 2 ||
+    storyBody.length < 80 ||
+    !/CURATED SELECTIONS/i.test(winesSub)
+  );
 }
 
 /** Restore the winery when chrome-only, or when inner copy/heights were stripped. */

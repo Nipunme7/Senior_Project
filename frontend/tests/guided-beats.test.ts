@@ -7,6 +7,7 @@ import {
   editableNavFromHref,
   hrefFromNavLink,
   navLinksFromHints,
+  isFactoryDraftConfig,
   pruneConfigToNavAndStarter,
   buildSectionAiGuide,
   referenceMatchTips,
@@ -276,6 +277,65 @@ describe("guided-beats", () => {
       { label: "Home", href: "#hero_01" },
       { label: "Story", href: "#hero_01" },
     ]);
+  });
+
+  it("never treats a finished navbar/hero/footer site as a factory draft", () => {
+    expect(
+      isFactoryDraftConfig({
+        siteName: "Winery",
+        theme: {
+          style: "luxury",
+          primaryColor: "#111",
+          secondaryColor: "#eee",
+          accentColor: "#c9a",
+        },
+        sections: [
+          {
+            id: "navbar_01",
+            type: "navbar",
+            variant: "transparent-overlay",
+            props: { brandName: "Winery" },
+          },
+          {
+            id: "hero_01",
+            type: "hero",
+            variant: "fullscreen-image",
+            props: { headline: "Winery", subheadline: "Local grapes." },
+          },
+          {
+            id: "footer_01",
+            type: "footer",
+            variant: "basic",
+            props: { brandName: "Winery" },
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  it("only flags the createOwnerSite placeholder as a factory draft", () => {
+    expect(
+      isFactoryDraftConfig({
+        siteName: "Winery",
+        theme: {
+          style: "modern",
+          primaryColor: "#171615",
+          secondaryColor: "#F4EFE7",
+          accentColor: "#C4A579",
+        },
+        sections: [
+          {
+            id: "hero_01",
+            type: "hero",
+            variant: "centered",
+            props: {
+              headline: "Winery",
+              subheadline: "Draft site — upload media, then generate with AI.",
+            },
+          },
+        ],
+      }),
+    ).toBe(true);
   });
 
   it("prunes contact when the menu is Home-only", () => {

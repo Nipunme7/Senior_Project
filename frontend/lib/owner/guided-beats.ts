@@ -458,8 +458,29 @@ export function navLinksFromHints(
 }
 
 /**
+ * True only for the empty row createOwnerSite inserts (or a missing config).
+ * Never treat a real owner site as replaceable — even navbar/hero/footer only.
+ */
+export function isFactoryDraftConfig(
+  config: WebsiteConfig | null | undefined,
+): boolean {
+  if (!config || config.sections.length === 0) return true;
+  const extra = config.sections.filter(
+    (section) =>
+      section.type !== "navbar" &&
+      section.type !== "hero" &&
+      section.type !== "footer",
+  );
+  if (extra.length > 0) return false;
+  const hero = config.sections.find((section) => section.type === "hero");
+  if (!hero || hero.type !== "hero") return false;
+  return /draft site/i.test(String(hero.props.subheadline ?? ""));
+}
+
+/**
  * Keep navbar / hero / footer plus only page sections the owner already has
  * (never re-introduce Contact from an old default menu).
+ * Call this only on a brand-new factory draft skeleton — never on a saved site.
  */
 export function pruneConfigToNavAndStarter(
   config: WebsiteConfig,

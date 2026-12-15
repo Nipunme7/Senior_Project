@@ -66,6 +66,10 @@ describe("maybeRecoverPrunedWinery", () => {
     });
     const visit = next?.sections.find((section) => section.id === "about_02");
     expect(visit && visit.type === "about" ? visit.props.contentBlocks?.length : 0).toBe(3);
+    const wines = next?.sections.find((section) => section.id === "services_01");
+    expect(
+      wines && wines.type === "about" ? wines.props.subheading : "",
+    ).toMatch(/CURATED SELECTIONS/i);
   });
 
   it("does not overwrite a complete winery", () => {

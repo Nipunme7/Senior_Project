@@ -39,6 +39,7 @@ import {
   editableNavLinksFromHrefLinks,
   hrefFromNavLink,
   navLinksFromHints,
+  isFactoryDraftConfig,
   pruneConfigToNavAndStarter,
   sectionsFromNavLinks,
   stubSectionForType,
@@ -1036,11 +1037,13 @@ export default function OwnerCreatePage() {
     setStudioBusy(true);
     try {
       const { site: draft } = await ensureDraftSite();
+      const fromDb = parseWebsiteConfig(draft.site_config);
+      const candidate = editConfig ?? fromDb;
+      const recovered =
+        maybeRecoverPrunedWinery(draft.id, candidate) ?? candidate;
 
-      // Opening studio on an existing draft must keep every saved section.
-      if (editConfig) {
-        const recovered =
-          maybeRecoverPrunedWinery(draft.id, editConfig) ?? editConfig;
+      // Never rebuild or prune a site the owner already worked on.
+      if (recovered && !isFactoryDraftConfig(recovered)) {
         if (recovered !== editConfig) {
           const updated = await updateOwnerSiteConfig(
             supabase,
