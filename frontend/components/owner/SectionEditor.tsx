@@ -25,6 +25,7 @@ import {
   type EditableNavLink,
 } from "@/lib/owner/guided-beats";
 import type {
+  HeroVariant,
   MediaAsset,
   NavLink,
   SectionContentBlock,
@@ -190,17 +191,24 @@ export function SectionEditor({
     uploadedHasVideo = false,
   ) {
     const current = draftRef.current;
+    if (current.type === "hero") {
+      commitDraft({
+        ...current,
+        mediaIds: nextIds,
+        variant: heroVariantForMedia(
+          current.type,
+          current.variant,
+          nextIds,
+          mediaById,
+          templateId,
+          uploadedHasVideo,
+        ) as HeroVariant,
+      });
+      return;
+    }
     commitDraft({
       ...current,
       mediaIds: nextIds,
-      variant: heroVariantForMedia(
-        current.type,
-        current.variant,
-        nextIds,
-        mediaById,
-        templateId,
-        uploadedHasVideo,
-      ),
     });
   }
 
