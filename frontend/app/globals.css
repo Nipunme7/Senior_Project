@@ -622,12 +622,16 @@ video.site-media-band__img--desktop {
  * Tablet+ keeps exact desktop show-all / fill-frame composition unchanged.
  */
 @media (max-width: 767px) {
+  /*
+   * `overflow: hidden` + `1fr` lets the grid shrink below copy height, so
+   * hero buttons paint outside the band. Keep copy in-flow so the band grows.
+   */
   .site-media-band[data-has-copy="true"] .site-media-band__frame {
     display: grid;
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr;
+    grid-template-rows: minmax(min-content, auto);
     aspect-ratio: auto;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .site-media-band--hero[data-has-copy="true"] .site-media-band__frame {
@@ -682,9 +686,11 @@ video.site-media-band__img--desktop {
     inset: auto;
     grid-area: 1 / 1;
     display: flex;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
+    align-self: stretch;
     width: 100%;
+    min-height: 100%;
     padding: 2.75rem 1.25rem;
     box-sizing: border-box;
   }
@@ -696,9 +702,20 @@ video.site-media-band__img--desktop {
   /* Stage fills the cell so the copy slot can place text anywhere in the band. */
   .site-media-band[data-has-copy="true"] .site-media-band__copy>.site-overlay-stage {
     height: auto;
+    min-height: 100%;
+    flex: 1 1 auto;
     align-self: stretch;
     display: flex;
     flex-direction: column;
+    overflow: visible;
+  }
+
+  .site-media-band[data-has-copy="true"] .site-overlay-slot {
+    position: relative;
+    inset: auto;
+    height: auto;
+    min-height: 100%;
+    flex: 1 1 auto;
   }
 }
 
