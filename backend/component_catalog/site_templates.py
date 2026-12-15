@@ -640,6 +640,9 @@ def template_section_order(template: dict[str, Any], selected: list[str] | None)
         else:
             ordered.append(section_type)
 
+    if "footer" not in ordered:
+        ordered.append("footer")
+
     if selected_set:
         extras = [
             section_type

@@ -852,7 +852,7 @@ export function withWorkingScrollNav<T extends { sections: readonly { id: string
     preferredLinks = salvagedFromConfig;
   }
 
-  let links = scrollNavbarLinksForConfig(types, preferredLinks, anchors);
+  const links = scrollNavbarLinksForConfig(types, preferredLinks, anchors);
   const contactHref = present.has("contact") ? "#contact_01" : null;
   const fallbackHref =
     links.find((link) => link.href === "#contact_01")?.href ??

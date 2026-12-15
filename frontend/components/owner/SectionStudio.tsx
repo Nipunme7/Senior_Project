@@ -247,14 +247,25 @@ export function SectionStudio({
   }, [busy]);
 
   useEffect(() => {
-    if (!editorOpen || !active || !onLoadSectionTips) {
-      setLiveTips([]);
-      setTipsBusy(false);
-      return;
-    }
     let cancelled = false;
-    setLiveTips([]);
-    setTipsBusy(true);
+    if (!editorOpen || !active || !onLoadSectionTips) {
+      const clearTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          setLiveTips([]);
+          setTipsBusy(false);
+        }
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(clearTimer);
+      };
+    }
+    const startTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setLiveTips([]);
+        setTipsBusy(true);
+      }
+    }, 0);
     const sectionId = active.id;
     const sectionType = active.type;
     const sectionTitle = sectionDisplayName(active, guide?.title);
@@ -297,6 +308,7 @@ export function SectionStudio({
     }, 600);
     return () => {
       cancelled = true;
+      window.clearTimeout(startTimer);
       window.clearTimeout(timer);
     };
   }, [editorOpen, active?.id, previewMode, onLoadSectionTips, guide?.title]);

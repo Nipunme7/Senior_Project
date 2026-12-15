@@ -359,22 +359,19 @@ export default function OwnerCreatePage() {
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
-  const inspiration = useMemo(
-    () =>
-      INSPIRATION_OPTIONS.find((item) => item.id === inspirationId) ??
-      INSPIRATION_OPTIONS[0],
-    [inspirationId],
-  );
-  const activeTemplate = useMemo(
-    () =>
-      SITE_TEMPLATES.find((template) => template.id === templateId) ??
-      defaultTemplateForStyle(inspiration.style),
-    [templateId, inspiration.style],
-  );
+  const inspiration =
+    INSPIRATION_OPTIONS.find((item) => item.id === inspirationId) ??
+    INSPIRATION_OPTIONS[0];
+  const activeTemplate =
+    SITE_TEMPLATES.find((template) => template.id === templateId) ??
+    defaultTemplateForStyle(inspiration.style);
 
   const storyMediaReady = useMemo(() => storyPhotosReady(media), [media]);
 
   const activeColors = useMemo(() => {
+    const style =
+      INSPIRATION_OPTIONS.find((item) => item.id === inspirationId)?.style ??
+      INSPIRATION_OPTIONS[0].style;
     if (colorMode === "custom") {
       return normalizeBrandColors(brandColorCount, brandColors);
     }
@@ -382,9 +379,9 @@ export default function OwnerCreatePage() {
     return [
       ...(brandColors.length === 3
         ? (brandColors as [string, string, string])
-        : defaultPaletteForStyle(inspiration.style).colors),
+        : defaultPaletteForStyle(style).colors),
     ];
-  }, [brandColorCount, brandColors, colorMode, inspiration.style]);
+  }, [brandColorCount, brandColors, colorMode, inspirationId]);
 
   const themeFromBrand = useMemo(
     () => themeColorsFromBrand(activeColors),
@@ -419,74 +416,67 @@ export default function OwnerCreatePage() {
     setMedia(rows);
   }, []);
 
-  const wizardFactsRef = useRef({
-    businessType,
-    description,
-    servicesText,
-    address,
-    phone,
-    email,
-    hours,
-    instagram,
-    facebook,
-    twitter,
-    linkedin,
-    tiktok,
-    youtube,
-    templateId,
-    inspirationId,
-    referenceStoragePath: referenceStoragePath ?? undefined,
-    referenceRationale: referenceRationale ?? undefined,
-  });
-  wizardFactsRef.current = {
-    businessType,
-    description,
-    servicesText,
-    address,
-    phone,
-    email,
-    hours,
-    instagram,
-    facebook,
-    twitter,
-    linkedin,
-    tiktok,
-    youtube,
-    templateId,
-    inspirationId,
-    referenceStoragePath: referenceStoragePath ?? undefined,
-    referenceRationale: referenceRationale ?? undefined,
-  };
-
-  const persistConfig = useCallback((config: WebsiteConfig) => {
-    return withOwnerBrief(config, ownerBriefFromFields(wizardFactsRef.current));
-  }, []);
-
-  const saveReferenceScreenshot = useCallback(
-    async (siteId: string, file: Blob, rationale: string | null) => {
-      const supabase = createBrowserSupabaseClient();
-      if (!supabase) {
-        return;
-      }
-      const path = await uploadSiteReferenceImage(supabase, siteId, file);
-      setReferenceStoragePath(path);
-      wizardFactsRef.current = {
-        ...wizardFactsRef.current,
-        referenceStoragePath: path,
-        referenceRationale: rationale?.trim() || undefined,
-      };
-      if (editConfigRef.current) {
-        const updated = await updateOwnerSiteConfig(
-          supabase,
-          siteId,
-          persistConfig(editConfigRef.current),
-          inspiration.style,
-        );
-        setSite(updated);
-      }
+  function persistConfig(
+    config: WebsiteConfig,
+    briefOverride?: {
+      referenceStoragePath?: string;
+      referenceRationale?: string;
     },
-    [inspiration.style, persistConfig],
-  );
+  ) {
+    return withOwnerBrief(
+      config,
+      ownerBriefFromFields({
+        businessType,
+        description,
+        servicesText,
+        address,
+        phone,
+        email,
+        hours,
+        instagram,
+        facebook,
+        twitter,
+        linkedin,
+        tiktok,
+        youtube,
+        templateId,
+        inspirationId,
+        referenceStoragePath:
+          briefOverride?.referenceStoragePath ??
+          referenceStoragePath ??
+          undefined,
+        referenceRationale:
+          briefOverride?.referenceRationale ??
+          referenceRationale ??
+          undefined,
+      }),
+    );
+  }
+
+  async function saveReferenceScreenshot(
+    siteId: string,
+    file: Blob,
+    rationale: string | null,
+  ) {
+    const supabase = createBrowserSupabaseClient();
+    if (!supabase) {
+      return;
+    }
+    const path = await uploadSiteReferenceImage(supabase, siteId, file);
+    setReferenceStoragePath(path);
+    if (editConfigRef.current) {
+      const updated = await updateOwnerSiteConfig(
+        supabase,
+        siteId,
+        persistConfig(editConfigRef.current, {
+          referenceStoragePath: path,
+          referenceRationale: rationale?.trim() || undefined,
+        }),
+        inspiration.style,
+      );
+      setSite(updated);
+    }
+  }
 
   const loadSiteIntoWizard = useCallback(
     async (row: SiteRow) => {
@@ -924,10 +914,6 @@ export default function OwnerCreatePage() {
       setAiColorLabel("From reference");
       setAiColorRationale(result.rationale);
       setReferenceRationale(result.rationale);
-      wizardFactsRef.current = {
-        ...wizardFactsRef.current,
-        referenceRationale: result.rationale || undefined,
-      };
       const nextLinks = navLinksFromHints(result.navHints);
       setNavLinks(nextLinks);
       const siteId = site?.id;

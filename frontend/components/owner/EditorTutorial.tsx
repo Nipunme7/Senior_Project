@@ -9,16 +9,16 @@ interface EditorTutorialProps {
 }
 
 export function EditorTutorial({ open, onClose }: EditorTutorialProps) {
+  if (!open) return null;
+  return <EditorTutorialDialog onClose={onClose} />;
+}
+
+function EditorTutorialDialog({ onClose }: { onClose: () => void }) {
   const [stepIndex, setStepIndex] = useState(0);
   const steps = EDITOR_TUTORIAL_STEPS;
   const step = steps[stepIndex];
 
   useEffect(() => {
-    if (open) setStepIndex(0);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         onClose();
@@ -39,9 +39,9 @@ export function EditorTutorial({ open, onClose }: EditorTutorialProps) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose, stepIndex, steps.length]);
+  }, [onClose, stepIndex, steps.length]);
 
-  if (!open || !step) return null;
+  if (!step) return null;
 
   return (
     <div
