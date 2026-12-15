@@ -76,4 +76,17 @@ describe("NavbarSection layout contract", () => {
     const row = container.querySelector(".site-rail--nav");
     expect(row?.className).toMatch(/items-center/);
   });
+
+  it("applies owner menu and CTA colors", () => {
+    renderNav({
+      linkColor: "#abcdef",
+      ctaColor: "#111111",
+      ctaBackgroundColor: "#ffcc00",
+    });
+    const home = screen.getByRole("link", { name: "Home" });
+    expect(home.style.color).toBe("rgb(171, 205, 239)");
+    const visit = screen.getByRole("link", { name: "Visit" });
+    expect(visit.style.color).toBe("rgb(17, 17, 17)");
+    expect(visit.style.backgroundColor).toBe("rgb(255, 204, 0)");
+  });
 });

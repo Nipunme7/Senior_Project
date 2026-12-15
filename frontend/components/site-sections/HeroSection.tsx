@@ -3,13 +3,13 @@ import type {
   HeroSectionConfig,
   HeroTextAlign,
   MediaAsset,
+  SectionContentBlock,
 } from "@/lib/types/website-config";
-import { firstImage, firstVideo } from "@/lib/media";
+import { firstImage, firstVideo, phoneBandVisual } from "@/lib/media";
 import type { SectionComponentProps } from "@/components/site-sections/section-props";
 import {
   ctaRowClasses,
   heroButtonClass,
-  mediaBandHeightStyle,
   sectionPadStyle,
 } from "@/components/site-sections/mit-ui";
 import {
@@ -21,6 +21,7 @@ import {
 import { ResponsiveSectionImage } from "@/components/site-sections/ResponsiveSectionImage";
 import { MediaBand } from "@/components/site-sections/MediaBand";
 import {
+  catalogButtonSizeStyle,
   fontIdFromLegacyStyle,
   normalizeOffset,
   normalizeTextSizeScale,
@@ -30,7 +31,19 @@ import {
   siteFontFamily,
 } from "@/lib/fonts/site-fonts";
 import { CopyPlacement } from "@/components/site-sections/CopyPlacement";
-import { resolveTextColorCss } from "@/lib/fonts/text-color";
+import {
+  SectionContentBlocks,
+  normalizeSectionTextAlign,
+} from "@/components/site-sections/SectionIntro";
+import {
+  blocksWithoutIntroDuplicates,
+  contentBlocksFromProps,
+} from "@/lib/sites/section-copy";
+import {
+  catalogButtonPaintStyle,
+  resolveTextColorCss,
+} from "@/lib/fonts/text-color";
+import { LinkedMedia, RichCopy } from "@/components/site-sections/LinkedText";
 
 /**
  * Ported from HyperUI marketing banners (MIT — Mark Mead).
@@ -118,7 +131,14 @@ function HyperUiBannerCopy({
   subheadingColor,
   headingTextAlign,
   subheadingTextAlign,
+  extraBlocks = [],
   onMedia = false,
+  ctaSize,
+  secondaryCtaSize,
+  ctaColor,
+  ctaBackgroundColor,
+  secondaryCtaColor,
+  secondaryCtaBackgroundColor,
 }: {
   headline: string;
   subheadline?: string;
@@ -140,11 +160,23 @@ function HyperUiBannerCopy({
   subheadingColor?: string;
   headingTextAlign: HeroTextAlign;
   subheadingTextAlign: HeroTextAlign;
+  extraBlocks?: readonly SectionContentBlock[];
   /** White / outline styles when sitting on a photo. */
   onMedia?: boolean;
+  ctaSize?: number;
+  secondaryCtaSize?: number;
+  ctaColor?: string;
+  ctaBackgroundColor?: string;
+  secondaryCtaColor?: string;
+  secondaryCtaBackgroundColor?: string;
 }) {
   const showPrimary = Boolean(ctaLabel && ctaHref);
   const showSecondary = Boolean(secondaryCtaLabel && secondaryCtaHref);
+  const extras = blocksWithoutIntroDuplicates(extraBlocks, {
+    heading: headline,
+    subheading: subheadline,
+    titleText: eyebrow,
+  });
   const textAlign = headingTextAlign;
   const headingColorCss = resolveTextColorCss(headingColor);
   const subheadingColorCss = resolveTextColorCss(subheadingColor);
@@ -169,12 +201,11 @@ function HyperUiBannerCopy({
     <CopyPlacement overlay={onMedia} offsetX={offsetX} offsetY={offsetY}>
       {eyebrow ? (
         <p
-          className={`mb-2 text-xs font-medium uppercase tracking-wide sm:mb-3 sm:text-sm ${
-            onMedia ? "text-white/80" : "text-[var(--site-accent)]"
-          }`}
+          className={`mb-2 text-xs font-medium uppercase tracking-wide sm:mb-3 sm:text-sm ${onMedia ? "text-white/80" : "text-[var(--site-accent)]"
+            }`}
           style={{ textAlign }}
         >
-          {eyebrow}
+          <RichCopy text={eyebrow} />
         </p>
       ) : null}
       <h1
@@ -186,7 +217,7 @@ function HyperUiBannerCopy({
           ...(headingColorCss ? { color: headingColorCss } : {}),
         }}
       >
-        {headline}
+        <RichCopy text={headline} />
       </h1>
       {subheadline ? (
         <p
@@ -198,7 +229,7 @@ function HyperUiBannerCopy({
             ...(subheadingColorCss ? { color: subheadingColorCss } : {}),
           }}
         >
-          {subheadline}
+          <RichCopy text={subheadline} />
         </p>
       ) : null}
       {showPrimary || showSecondary ? (
@@ -213,6 +244,13 @@ function HyperUiBannerCopy({
                 tone: "primary",
               })}
               href={ctaHref}
+              style={{
+                ...catalogButtonSizeStyle(ctaSize, 5),
+                ...catalogButtonPaintStyle({
+                  color: ctaColor,
+                  background: ctaBackgroundColor,
+                }),
+              }}
             >
               {ctaLabel}
             </a>
@@ -224,11 +262,29 @@ function HyperUiBannerCopy({
                 tone: "secondary",
               })}
               href={secondaryCtaHref}
+              style={{
+                ...catalogButtonSizeStyle(secondaryCtaSize, ctaSize ?? 5),
+                ...catalogButtonPaintStyle({
+                  color: secondaryCtaColor,
+                  background: secondaryCtaBackgroundColor,
+                }),
+              }}
             >
               {secondaryCtaLabel}
             </a>
           ) : null}
         </div>
+      ) : null}
+      {extras.length ? (
+        <SectionContentBlocks
+          blocks={extras}
+          defaultAlign={normalizeSectionTextAlign(headingTextAlign, align)}
+          defaultSize={subheadingScale}
+          defaultFont={subheadingFont}
+          tone={onMedia ? "onDark" : "default"}
+          onMedia={onMedia}
+          spaced
+        />
       ) : null}
     </CopyPlacement>
   );
@@ -245,16 +301,12 @@ export function HeroSection({
   const mobileImage = firstImage(mobileMedia) ?? undefined;
   const images = uniqueImages(media);
   const video = firstVideo(media);
+  const phoneVisual = phoneBandVisual(media, mobileMedia);
   const ctaHref = props.ctaLabel ? (props.ctaHref ?? "#contact_01") : undefined;
   const ctaStyle = normalizeCtaStyle(props.ctaStyle, "solid");
   // Default Learn More stays unless owner clears the label. Default solid so
   // photo heroes don't swallow a transparent chip.
-  const secondaryCtaLabel =
-    props.secondaryCtaLabel == null
-      ? props.ctaLabel
-        ? "Learn More"
-        : undefined
-      : String(props.secondaryCtaLabel).trim() || undefined;
+  const secondaryCtaLabel = String(props.secondaryCtaLabel ?? "").trim() || undefined;
   const secondaryCtaHref = secondaryCtaLabel
     ? String(props.secondaryCtaHref ?? "").trim() || "#about_01"
     : undefined;
@@ -263,8 +315,8 @@ export function HeroSection({
 
   const fallbackAlign: HeroTextAlign =
     isSplit ||
-    variant === "editorial-offset" ||
-    variant === "editorial-oversized"
+      variant === "editorial-offset" ||
+      variant === "editorial-oversized"
       ? "left"
       : "center";
   const offsetX = normalizeOffset(props.textOffsetX, 50);
@@ -282,18 +334,18 @@ export function HeroSection({
   const subheadingScale = normalizeTextSizeScale(props.subheadingSize, 4);
   const headingFont = normalizeSiteFontId(
     props.headingFont ??
-      fontIdFromLegacyStyle(
-        typeof props.headlineStyle === "string" ? props.headlineStyle : null,
-      ),
+    fontIdFromLegacyStyle(
+      typeof props.headlineStyle === "string" ? props.headlineStyle : null,
+    ),
     "fraunces",
   );
   const subheadingFont = normalizeSiteFontId(
     props.subheadingFont ??
-      fontIdFromLegacyStyle(
-        typeof props.subheadlineStyle === "string"
-          ? props.subheadlineStyle
-          : null,
-      ),
+    fontIdFromLegacyStyle(
+      typeof props.subheadlineStyle === "string"
+        ? props.subheadlineStyle
+        : null,
+    ),
     "source-sans",
   );
 
@@ -311,12 +363,11 @@ export function HeroSection({
   const imageFit = normalizeImageFit(props.imageFit, "contain");
   const imagePosition = normalizeImagePosition(props.imagePosition, "center");
   const positionClass = imagePositionClass(imagePosition);
-  const mediaFillClass = `absolute inset-0 h-full w-full object-cover ${positionClass}`;
   const mediaVeil =
     props.mediaVeil === "none" ||
-    props.mediaVeil === "light" ||
-    props.mediaVeil === "medium" ||
-    props.mediaVeil === "heavy"
+      props.mediaVeil === "light" ||
+      props.mediaVeil === "medium" ||
+      props.mediaVeil === "heavy"
       ? props.mediaVeil
       : "light";
   const veilClass =
@@ -349,6 +400,13 @@ export function HeroSection({
     subheadingFont,
     headingColor: props.headingColor,
     subheadingColor: props.subheadingColor,
+    extraBlocks: contentBlocksFromProps(props),
+    ctaSize: props.ctaSize,
+    secondaryCtaSize: props.secondaryCtaSize,
+    ctaColor: props.ctaColor,
+    ctaBackgroundColor: props.ctaBackgroundColor,
+    secondaryCtaColor: props.secondaryCtaColor,
+    secondaryCtaBackgroundColor: props.secondaryCtaBackgroundColor,
   };
 
   // HyperUI CTA split-with-image / banner left+right
@@ -356,6 +414,7 @@ export function HeroSection({
     const imageCol = (
       <div className="overflow-hidden rounded-2xl">
         {image ? (
+          <LinkedMedia href={props.imageHref}>
           <ResponsiveSectionImage
             desktop={image}
             mobile={mobileImage}
@@ -364,6 +423,7 @@ export function HeroSection({
             coverClassName={`aspect-[4/3] w-full ${imageFitClass(imageFit)}`}
             containClassName={`h-auto w-full object-contain`}
           />
+          </LinkedMedia>
         ) : (
           <div className="aspect-[4/3] w-full bg-[var(--site-secondary)]/10" aria-hidden />
         )}
@@ -393,41 +453,38 @@ export function HeroSection({
     );
   }
 
-  // Full-bleed media plane (centered subject) → soft fade into page theme.
+  // Same photo-band overlay as Full photo so copy never collapses to a
+  // one-letter column while the clip buffers (or if it fails to paint).
   if (variant === "video-background" && video) {
-    const videoHeight = mediaBandHeightStyle(props.sectionHeight);
     return (
-      <section
+      <MediaBand
         id={id}
-        data-band-h={videoHeight ? "true" : undefined}
-        className={`site-hero-bleed relative flex items-center justify-center overflow-hidden ${
-          videoHeight
-            ? "site-media-band--h min-h-0"
-            : "min-h-[clamp(26rem,70svh,36rem)] md:min-h-[var(--site-screen-min,100vh)]"
-        }`}
-        style={videoHeight}
+        kind="hero"
+        desktop={video}
+        mobile={phoneVisual}
+        poster={image}
+        fit="cover"
+        position={imagePosition}
+        sectionHeight={props.sectionHeight}
+        href={props.imageHref}
+        veil={
+          <>
+            {veilClass ? (
+              <div className={veilClass} aria-hidden />
+            ) : (
+              <div
+                className="absolute inset-0 bg-black/40 md:bg-black/25"
+                aria-hidden
+              />
+            )}
+            {showBottomFade ? (
+              <div className="site-hero-bleed-fade" aria-hidden />
+            ) : null}
+          </>
+        }
       >
-        <video
-          className={mediaFillClass}
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster={image?.url}
-          aria-label={video.alt}
-        >
-          <source src={video.url} />
-        </video>
-        {veilClass ? <div className={veilClass} aria-hidden /> : null}
-        {showBottomFade ? (
-          <div className="site-hero-bleed-fade" aria-hidden />
-        ) : null}
-        <div className="relative z-10 w-full px-5 pb-12 pt-24 md:absolute md:inset-0 md:p-0">
-          <div className="site-rail relative md:h-full">
-            <HyperUiBannerCopy {...copyProps} onMedia />
-          </div>
-        </div>
-      </section>
+        <HyperUiBannerCopy {...copyProps} onMedia />
+      </MediaBand>
     );
   }
 
@@ -435,7 +492,8 @@ export function HeroSection({
     (variant === "fullscreen-image" ||
       variant === "luxury-centered" ||
       variant === "centered" ||
-      variant === "photo-triptych") &&
+      variant === "photo-triptych" ||
+      variant === "video-background") &&
     (image || images.length > 0)
   ) {
     const bg = image ?? images[0];
@@ -445,11 +503,12 @@ export function HeroSection({
         id={id}
         kind="hero"
         desktop={bg}
-        mobile={mobileImage}
+        mobile={phoneVisual}
         fit={imageFit}
         fitFallback="contain"
         position={imagePosition}
         sectionHeight={props.sectionHeight}
+        href={props.imageHref}
         veil={
           <>
             {veilClass ? (

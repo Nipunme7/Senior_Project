@@ -6,11 +6,15 @@ import {
   hasSocialLinks,
 } from "@/components/site-sections/SocialLinksList";
 import { mitBtnPrimary, sectionPadProps } from "@/components/site-sections/mit-ui";
+import { CopyPlacement } from "@/components/site-sections/CopyPlacement";
 import {
   SectionIntro,
   normalizeSectionTextAlign,
 } from "@/components/site-sections/SectionIntro";
+import { normalizeOffset } from "@/lib/fonts/site-fonts";
 import { ResponsiveSectionImage } from "@/components/site-sections/ResponsiveSectionImage";
+import { LinkedMedia, LinkedText, RichCopy } from "@/components/site-sections/LinkedText";
+import { readTextHref } from "@/lib/sites/text-hrefs";
 
 /**
  * Ported from HyperUI contact-forms (MIT — Mark Mead).
@@ -24,12 +28,14 @@ function ContactDetails({
   email,
   hours,
   social,
+  textHrefs,
 }: {
   address?: string;
   phone?: string;
   email?: string;
   hours?: string;
   social?: ContactSectionConfig["props"]["social"];
+  textHrefs?: Record<string, string>;
 }) {
   return (
     <dl className="min-w-0 space-y-4 text-sm sm:text-base">
@@ -37,7 +43,10 @@ function ContactDetails({
         <div className="min-w-0">
           <dt className="font-medium text-[var(--site-secondary)]">Address</dt>
           <dd className="mt-1 whitespace-pre-line break-words text-[var(--site-secondary)]/70">
-            {address}
+            <RichCopy
+              text={address}
+              href={readTextHref(textHrefs, "address")}
+            />
           </dd>
         </div>
       ) : null}
@@ -46,7 +55,7 @@ function ContactDetails({
           <dt className="font-medium text-[var(--site-secondary)]">Phone</dt>
           <dd className="mt-0.5">
             <a
-              href={`tel:${phone}`}
+              href={readTextHref(textHrefs, "phone") || `tel:${phone}`}
               className="inline-flex min-h-10 items-center break-all text-[var(--site-secondary)]/70 hover:text-[var(--site-accent)]"
             >
               {phone}
@@ -59,7 +68,7 @@ function ContactDetails({
           <dt className="font-medium text-[var(--site-secondary)]">Email</dt>
           <dd className="mt-0.5">
             <a
-              href={`mailto:${email}`}
+              href={readTextHref(textHrefs, "email") || `mailto:${email}`}
               className="inline-flex min-h-10 items-center break-all text-[var(--site-secondary)]/70 hover:text-[var(--site-accent)]"
             >
               {email}
@@ -71,7 +80,7 @@ function ContactDetails({
         <div className="min-w-0">
           <dt className="font-medium text-[var(--site-secondary)]">Hours</dt>
           <dd className="mt-1 whitespace-pre-line break-words text-[var(--site-secondary)]/70">
-            {hours}
+            <RichCopy text={hours} href={readTextHref(textHrefs, "hours")} />
           </dd>
         </div>
       ) : null}
@@ -155,6 +164,8 @@ export function ContactSection({
   const pad = sectionPadProps(props.sectionHeight);
   const image = firstImage(media);
   const mobileImage = firstImage(mobileMedia) ?? undefined;
+  const offsetX = normalizeOffset(props.textOffsetX, 50);
+  const offsetY = normalizeOffset(props.textOffsetY, 50);
   const intro = (
     <SectionIntro
       heading={heading}
@@ -162,34 +173,54 @@ export function ContactSection({
       align={align}
       className="mb-0"
       typography={props}
+      nested
     />
+  );
+  const visitCopy = (
+    <CopyPlacement
+      overlay={false}
+      offsetX={offsetX}
+      offsetY={offsetY}
+    >
+      {intro}
+      <div className="mt-6 sm:mt-8">
+        <ContactDetails
+          address={props.address}
+          phone={props.phone}
+          email={props.email}
+          hours={props.hours}
+          social={props.social}
+          textHrefs={props.textHrefs}
+        />
+      </div>
+    </CopyPlacement>
   );
 
   // Story "extra / visit" beat: photo + details (winery / Everest style split).
   if (image && (variant === "split" || variant === "simple" || variant === "map-right")) {
     return (
-      <section id={id} className="bg-[var(--site-primary)]">
-        <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
-          <div className="grid items-center gap-8 md:grid-cols-2 md:gap-12">
-            <div className="min-w-0">
-              {intro}
-              <div className="mt-6 sm:mt-8">
-                <ContactDetails
-                  address={props.address}
-                  phone={props.phone}
-                  email={props.email}
-                  hours={props.hours}
-                  social={props.social}
+      <section id={id} className="overflow-visible bg-[var(--site-primary)]">
+        <div
+          className={`site-rail site-rail--wide relative mx-auto overflow-visible ${pad.className}`}
+          style={pad.style}
+        >
+          <div className="relative overflow-visible">
+            <div className="pointer-events-none mb-8 md:absolute md:inset-y-0 md:right-0 md:mb-0 md:w-1/2">
+              <div className="pointer-events-auto h-full">
+                <LinkedMedia href={props.imageHref}>
+                <ResponsiveSectionImage
+                  desktop={image}
+                  mobile={mobileImage}
+                  fit="contain"
+                  positionClass="object-center"
+                  containClassName="h-auto w-full rounded-lg object-contain md:h-full"
                 />
+                </LinkedMedia>
               </div>
             </div>
-            <ResponsiveSectionImage
-              desktop={image}
-              mobile={mobileImage}
-              fit="contain"
-              positionClass="object-center"
-              containClassName="h-auto w-full rounded-lg object-contain"
-            />
+            <div className="relative z-10 min-h-[12rem] overflow-visible">
+              {visitCopy}
+            </div>
           </div>
         </div>
       </section>
@@ -198,17 +229,13 @@ export function ContactSection({
 
   if (variant === "map-right") {
     return (
-      <section id={id} className="bg-[var(--site-primary)]">
-        <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
-          <div className="mb-6 sm:mb-8">{intro}</div>
-          <div className="grid gap-8 md:grid-cols-2 md:gap-12">
-            <ContactDetails
-              address={props.address}
-              phone={props.phone}
-              email={props.email}
-              hours={props.hours}
-              social={props.social}
-            />
+      <section id={id} className="overflow-visible bg-[var(--site-primary)]">
+        <div
+          className={`site-rail site-rail--wide mx-auto overflow-visible ${pad.className}`}
+          style={pad.style}
+        >
+          <div className="grid gap-8 overflow-visible md:grid-cols-2 md:gap-12">
+            {visitCopy}
             {props.mapEmbedUrl ? (
               <iframe
                 title="Location map"
@@ -226,24 +253,15 @@ export function ContactSection({
   }
 
   return (
-    <section id={id} className="bg-[var(--site-primary)]">
-      <div className={`site-rail mx-auto ${pad.className}`} style={pad.style}>
-        <div className="mb-6 sm:mb-8">
-          <SectionIntro
-            heading={heading}
-            subheading={subheading}
-            align={normalizeSectionTextAlign(props.textAlign, "center")}
-            typography={props}
-          />
+    <section id={id} className="overflow-visible bg-[var(--site-primary)]">
+      <div
+        className={`site-rail site-rail--wide mx-auto overflow-visible ${pad.className}`}
+        style={pad.style}
+      >
+        <div className="overflow-visible">
+          {visitCopy}
         </div>
-        <div className="mx-auto grid max-w-4xl gap-8 md:grid-cols-2 md:gap-10">
-          <ContactDetails
-            address={props.address}
-            phone={props.phone}
-            email={props.email}
-            hours={props.hours}
-            social={props.social}
-          />
+        <div className="mx-auto mt-8 grid max-w-4xl gap-8 md:grid-cols-1 md:gap-10">
           <ContactFormChrome email={props.email} id={id} />
         </div>
       </div>

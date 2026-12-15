@@ -6,6 +6,8 @@ import {
   mitBtnPrimary,
   sectionPadProps,
 } from "@/components/site-sections/mit-ui";
+import { catalogButtonSizeStyle } from "@/lib/fonts/site-fonts";
+import { catalogButtonPaintStyle } from "@/lib/fonts/text-color";
 import {
   SectionIntro,
   normalizeSectionTextAlign,
@@ -35,6 +37,13 @@ export function CTASection({
     variant === "simple" ? "center" : "left",
   );
   const pad = sectionPadProps(props.sectionHeight);
+  const buttonSize = {
+    ...catalogButtonSizeStyle(props.ctaSize, 5),
+    ...catalogButtonPaintStyle({
+      color: props.ctaColor,
+      background: props.ctaBackgroundColor,
+    }),
+  };
 
   // HyperUI colored block with image (ctas/4)
   if (variant === "image-background" || (variant === "banner" && image)) {
@@ -55,7 +64,8 @@ export function CTASection({
                   <div className={`mt-6 flex sm:mt-8 ${ctaAlignClass(align)}`}>
                     <a
                       href={ctaHref}
-                      className="inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-[var(--site-primary)] px-5 py-2.5 text-center text-sm font-medium leading-snug text-[var(--site-secondary)] transition hover:opacity-90 sm:min-h-12 sm:px-6 sm:text-base"
+                      className="inline-flex max-w-full items-center justify-center rounded-lg bg-[var(--site-primary)] text-center font-medium text-[var(--site-secondary)] transition hover:opacity-90"
+                      style={buttonSize}
                     >
                       {props.ctaLabel}
                     </a>
@@ -97,7 +107,7 @@ export function CTASection({
             </div>
             {props.ctaLabel ? (
               <div className={`mt-6 flex shrink-0 md:mt-0 ${ctaAlignClass(align)}`}>
-                <a href={ctaHref} className={mitBtnPrimary}>
+                <a href={ctaHref} className={mitBtnPrimary} style={buttonSize}>
                   {props.ctaLabel}
                 </a>
               </div>
@@ -120,7 +130,7 @@ export function CTASection({
         />
         {props.ctaLabel ? (
           <div className={`mt-6 flex sm:mt-8 ${ctaAlignClass(align)}`}>
-            <a href={ctaHref} className={mitBtnPrimary}>
+            <a href={ctaHref} className={mitBtnPrimary} style={buttonSize}>
               {props.ctaLabel}
             </a>
           </div>

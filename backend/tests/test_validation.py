@@ -81,6 +81,10 @@ def test_validate_accepts_about_title_paragraphs_and_image_size(client):
                     "titleSize": 4,
                     "body": "We farm the hills.\n\nCome sit on the patio.",
                     "paragraphs": ["We farm the hills.", "Come sit on the patio."],
+                    "contentBlocks": [
+                        {"kind": "paragraph", "text": "We farm the hills.", "align": "left", "size": 5},
+                        {"kind": "button", "text": "Visit", "href": "#contact_01", "style": "solid"},
+                    ],
                     "bodySize": 5,
                     "imageSize": 8,
                     "imageOffsetX": 20,
@@ -99,6 +103,9 @@ def test_validate_accepts_about_title_paragraphs_and_image_size(client):
     about = parsed.sections[0].props
     assert about.titleText == "Est. 1994"
     assert about.paragraphs == ["We farm the hills.", "Come sit on the patio."]
+    assert about.contentBlocks is not None
+    assert about.contentBlocks[1].kind == "button"
+    assert about.contentBlocks[1].href == "#contact_01"
     assert about.imageSize == 8
     assert about.headingAlign == "center"
     assert about.bodyAlign == "left"
@@ -116,3 +123,23 @@ def test_validate_rejects_empty_sections(client):
     bad = {**MINIMAL_CONFIG, "sections": []}
     response = client.post("/v1/sites/validate", json={"config": bad})
     assert response.status_code == 422
+
+
+def test_validate_keeps_owner_brief(client):
+    payload = {
+        **MINIMAL_CONFIG,
+        "ownerBrief": {
+            "businessType": "Winery",
+            "description": "Tasting room on the lake",
+            "phone": "555-0100",
+        },
+    }
+    response = client.post("/v1/sites/validate", json={"config": payload})
+    assert response.status_code == 200
+    parsed = WebsiteConfig.model_validate(payload)
+    assert parsed.ownerBrief is not None
+    assert parsed.ownerBrief.businessType == "Winery"
+    dumped = parsed.model_dump(mode="json")
+    again = WebsiteConfig.model_validate(dumped)
+    assert again.ownerBrief is not None
+    assert again.ownerBrief.description == "Tasting room on the lake"

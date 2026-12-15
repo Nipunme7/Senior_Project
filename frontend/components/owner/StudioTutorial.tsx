@@ -11,22 +11,19 @@ import {
 type Phase = "choice" | "steps" | "off";
 
 interface StudioTutorialProps {
-  /** Force the choice screen (e.g. Replay tutorial). */
-  forceOpen?: boolean;
-  onForceOpenConsumed?: () => void;
-  /** Called when a step highlights a chrome target. */
+  /** Parent set this true when the user presses Tutorial. */
+  open?: boolean;
+  onClose?: () => void;
   onTargetChange?: (target: StudioTutorialTarget | null) => void;
-  /** True when a Guide plan exists so that step still makes sense. */
   hasGuide?: boolean;
 }
 
 /**
- * Game-style studio onboarding: choose New user → press-to-continue beats
- * with a pulsing spotlight on toolbar targets.
+ * Studio walkthrough. First visit can choose; Tutorial always starts the steps.
  */
 export function StudioTutorial({
-  forceOpen = false,
-  onForceOpenConsumed,
+  open = false,
+  onClose,
   onTargetChange,
   hasGuide = true,
 }: StudioTutorialProps) {
@@ -36,22 +33,13 @@ export function StudioTutorial({
       : "off",
   );
   const [stepIndex, setStepIndex] = useState(0);
-  const [forceSeen, setForceSeen] = useState(false);
-
-  const onForceOpenConsumedRef = useRef(onForceOpenConsumed);
+  const openRef = useRef(open);
+  const onCloseRef = useRef(onClose);
   const onTargetChangeRef = useRef(onTargetChange);
   useEffect(() => {
-    onForceOpenConsumedRef.current = onForceOpenConsumed;
+    onCloseRef.current = onClose;
     onTargetChangeRef.current = onTargetChange;
   });
-
-  if (forceOpen !== forceSeen) {
-    setForceSeen(forceOpen);
-    if (forceOpen) {
-      setPhase("choice");
-      setStepIndex(0);
-    }
-  }
 
   const steps = hasGuide
     ? STUDIO_TUTORIAL_STEPS
@@ -60,10 +48,12 @@ export function StudioTutorial({
   const stepsLength = steps.length;
 
   useEffect(() => {
-    if (forceOpen) {
-      onForceOpenConsumedRef.current?.();
+    if (open && !openRef.current) {
+      setStepIndex(0);
+      setPhase("steps");
     }
-  }, [forceOpen]);
+    openRef.current = open;
+  }, [open]);
 
   useEffect(() => {
     if (phase !== "steps" || !step) {
@@ -80,33 +70,34 @@ export function StudioTutorial({
 
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        writeTutorialPreference("skipped");
-        onTargetChangeRef.current?.(null);
-        setPhase("off");
+        finish("skipped");
         return;
       }
       if (phase !== "steps") return;
       if (event.key !== " " && event.key !== "Enter") return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.closest("input, textarea, select, [contenteditable='true']") ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       event.preventDefault();
-      setStepIndex((current) => {
-        if (current >= stepsLength - 1) {
-          writeTutorialPreference("done");
-          onTargetChangeRef.current?.(null);
-          setPhase("off");
-          return current;
-        }
-        return current + 1;
-      });
+      advance();
     }
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, stepsLength]);
+    // finish/advance are stable enough via refs + latest phase in this effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, stepIndex, stepsLength]);
 
   function finish(pref: "done" | "skipped") {
     writeTutorialPreference(pref);
     onTargetChangeRef.current?.(null);
     setPhase("off");
+    onCloseRef.current?.();
   }
 
   function advance() {
@@ -115,6 +106,10 @@ export function StudioTutorial({
       return;
     }
     setStepIndex((value) => value + 1);
+  }
+
+  function back() {
+    setStepIndex((value) => Math.max(0, value - 1));
   }
 
   if (phase === "off") return null;
@@ -131,8 +126,8 @@ export function StudioTutorial({
             First time here?
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-[#475569]">
-            A short press-to-continue walkthrough — like a game tutorial — shows
-            where to start. Or skip and explore on your own.
+            A short walkthrough covers preview, devices, editing, photos, and
+            saving. You can open it anytime from Tutorial.
           </p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row">
             <button
@@ -143,18 +138,18 @@ export function StudioTutorial({
                 setPhase("steps");
               }}
             >
-              I’m new — show me
+              Show me around
             </button>
             <button
               type="button"
               className="owner-btn-ghost flex-1"
               onClick={() => finish("skipped")}
             >
-              I’ve done this
+              I’ll explore
             </button>
           </div>
           <p className="mt-3 text-center text-[11px] text-[#94a3b8]">
-            Esc skips · you can replay anytime from Tutorial
+            Esc closes · Tutorial in the toolbar replays this
           </p>
         </div>
       </div>
@@ -184,7 +179,7 @@ export function StudioTutorial({
             className="text-[11px] text-[#64748b] underline"
             onClick={() => finish("skipped")}
           >
-            Skip
+            Close
           </button>
         </div>
         <h2 className="owner-heading mt-2 text-xl text-[#0f172a] sm:text-2xl">
@@ -195,13 +190,24 @@ export function StudioTutorial({
           <p className="studio-tutorial-press text-xs font-medium text-[#0f766e]">
             {step.hint ?? "Press to continue"}
           </p>
-          <button
-            type="button"
-            className="owner-btn-primary !py-2 text-sm"
-            onClick={advance}
-          >
-            {stepIndex >= stepsLength - 1 ? "Start building" : "Continue"}
-          </button>
+          <div className="flex gap-2">
+            {stepIndex > 0 ? (
+              <button
+                type="button"
+                className="owner-btn-ghost !py-2 text-sm"
+                onClick={back}
+              >
+                Back
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="owner-btn-primary !py-2 text-sm"
+              onClick={advance}
+            >
+              {stepIndex >= stepsLength - 1 ? "Got it" : "Continue"}
+            </button>
+          </div>
         </div>
         <div className="mt-4 flex gap-1.5" aria-hidden>
           {steps.map((item, index) => (

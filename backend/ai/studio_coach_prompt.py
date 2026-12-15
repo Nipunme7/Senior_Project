@@ -13,6 +13,7 @@ def build_studio_coach_prompt(
     inspiration_hint: str | None = None,
     reference_rationale: str | None = None,
     present_types: list[str] | None = None,
+    has_reference_image: bool = False,
 ) -> str:
     present = ", ".join(present_types or []) or "(none yet)"
     lines = [
@@ -35,6 +36,7 @@ def build_studio_coach_prompt(
         "Rules:",
         "- First step MUST be navbar; second MUST be hero (main front page).",
         "- Then recommend only sections that help match the reference + brief.",
+        "- Only use catalog sectionType values from the list above — never invent new types.",
         "- action=edit if that section already exists; action=add if missing.",
         "- Do NOT write website copy, headlines, HTML, CSS, JSX, colors, or media IDs.",
         "- Do NOT invent photos. needs[] should list what the owner should bring.",
@@ -56,4 +58,10 @@ def build_studio_coach_prompt(
         lines.append(f"Reference direction: {inspiration_hint}")
     if reference_rationale:
         lines.append(f"Reference match note: {reference_rationale}")
+    if has_reference_image:
+        lines.append(
+            "The attached image is the owner’s reference website screenshot. "
+            "Recommend add/edit steps that match the sections that kind of one-page "
+            "site would need, using only our catalog types."
+        )
     return "\n".join(lines)

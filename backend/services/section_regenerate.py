@@ -62,7 +62,15 @@ _SLOT_FIELDS: dict[str, list[str]] = {
         "email",
         "hours",
     ],
-    "footer": ["brandName", "tagline", "copyright"],
+    "footer": [
+        "brandName",
+        "tagline",
+        "copyright",
+        "address",
+        "phone",
+        "email",
+        "hours",
+    ],
 }
 
 # Presentation props the owner sets in studio — never take these from AI.
@@ -92,6 +100,12 @@ _TYPOGRAPHY_LAYOUT_KEYS = (
     "headlineStyle",
     "subheadlineSize",
     "subheadlineStyle",
+    "contentBlocks",
+    "textHrefs",
+    "imageHref",
+    "mediaHrefs",
+    "ctaSize",
+    "secondaryCtaSize",
 )
 
 _LAYOUT_PROP_KEYS: dict[str, tuple[str, ...]] = {

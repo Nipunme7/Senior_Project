@@ -8,6 +8,7 @@ import {
   hrefFromNavLink,
   navLinksFromHints,
   pruneConfigToNavAndStarter,
+  buildSectionAiGuide,
   referenceMatchTips,
   scrollNavbarLinksForConfig,
   sectionsFromNavLinks,
@@ -42,14 +43,14 @@ describe("guided-beats", () => {
   });
 
   it("builds section plan from nav page choices", () => {
-    expect(defaultGuidedSectionTypes()).toEqual(["navbar", "hero", "footer"]);
+    expect(defaultGuidedSectionTypes()).toEqual(["navbar", "hero"]);
     expect(
       sectionsFromNavLinks([
         { label: "Explore", mode: "scroll", target: "hero" },
         { label: "Offer", mode: "page", target: "services" },
         { label: "Visit", mode: "page", target: "contact" },
       ]),
-    ).toEqual(["navbar", "hero", "services", "contact", "footer"]);
+    ).toEqual(["navbar", "hero", "services", "contact"]);
     const beats = studioBeatsForSections([
       "navbar",
       "hero",
@@ -62,6 +63,7 @@ describe("guided-beats", () => {
       "hero",
       "services",
       "contact",
+      "footer",
     ]);
   });
 
@@ -75,6 +77,21 @@ describe("guided-beats", () => {
     const tips = referenceMatchTips("Soft hospitality look");
     expect(tips[0]).toContain("Soft hospitality look");
     expect(tips.join(" ").toLowerCase()).not.toContain("https");
+  });
+
+  it("keeps screenshot notes with this-section tips only", () => {
+    const guide = buildSectionAiGuide({
+      sectionType: "hero",
+      rationale: "Soft hospitality look, full-bleed vineyard.",
+      questions: [
+        "Upload the opening photo that matches your reference vibe.",
+        "Keep the headline short — your business name is fine.",
+      ],
+      coachNeeds: ["Final brand name spelling", "Menu labels"],
+    });
+    expect(guide.look).toContain("vineyard");
+    expect(guide.tips.join(" ")).toMatch(/opening photo/i);
+    expect(guide.tips.join(" ")).not.toMatch(/Menu labels/);
   });
 
   it("aligns section order with navbar button order", () => {
@@ -517,7 +534,7 @@ describe("guided-beats", () => {
     const hero = repaired.sections.find((section) => section.type === "hero");
     expect(hero?.props.ctaHref).toBe("#contact_01");
 
-    const deduped = withWorkingScrollNav(
+    const independent = withWorkingScrollNav(
       {
         sections: [
           {
@@ -526,18 +543,22 @@ describe("guided-beats", () => {
             props: {
               brandName: "Winery",
               links: [{ label: "Visit", href: "#contact_01" }],
-              ctaHref: "#contact_01",
+              ctaHref: "#about_01",
               ctaLabel: "Visit",
             },
           },
           { id: "hero_01", type: "hero", props: { headline: "Hi" } },
+          { id: "about_01", type: "about", props: { body: "Story" } },
           { id: "contact_01", type: "contact", props: { heading: "Visit" } },
         ],
       },
       [{ label: "Visit", mode: "page", target: "contact" }],
     );
-    const dedupNav = deduped.sections.find((s) => s.type === "navbar");
-    expect(dedupNav?.props.ctaLabel).toBe("Visit");
-    expect(dedupNav?.props.links).toEqual([]);
+    const independentNav = independent.sections.find((s) => s.type === "navbar");
+    expect(independentNav?.props.ctaLabel).toBe("Visit");
+    expect(independentNav?.props.ctaHref).toBe("#about_01");
+    expect(independentNav?.props.links).toEqual(
+      expect.arrayContaining([{ label: "Visit", href: "#contact_01" }]),
+    );
   });
 });

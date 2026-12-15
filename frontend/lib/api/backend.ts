@@ -316,6 +316,7 @@ export interface StudioCoachInput {
   inspirationTitle?: string;
   inspirationHint?: string;
   referenceRationale?: string;
+  referenceImageDataUrl?: string;
   presentTypes?: string[];
   preferAi?: boolean;
 }
@@ -346,6 +347,7 @@ export async function fetchStudioCoachPlan(
       inspirationTitle: input.inspirationTitle ?? null,
       inspirationHint: input.inspirationHint ?? null,
       referenceRationale: input.referenceRationale ?? null,
+      referenceImageDataUrl: input.referenceImageDataUrl ?? null,
       presentTypes: input.presentTypes ?? null,
       preferAi: input.preferAi ?? true,
     }),
@@ -485,6 +487,68 @@ async function readBackendError(
 }
 
 /** Recommend recipe + palette from curated style and/or inspiration screenshot. */
+export interface SectionTipsInput {
+  sectionType: string;
+  sectionTitle?: string;
+  businessName?: string;
+  businessType?: string;
+  templateId?: string;
+  variant?: string;
+  previewDevice?: string;
+  photoCount?: number;
+  videoCount?: number;
+  allowedVariants?: string[];
+  presentSectionTypes?: string[];
+  editorState?: Record<string, string>;
+  referenceImageDataUrl?: string | null;
+  sectionImageDataUrl?: string | null;
+}
+
+export interface SectionTipsResult {
+  tips: string[];
+}
+
+/** Advice-only tips for the open studio section (Gemini). */
+export async function fetchSectionTips(
+  accessToken: string,
+  input: SectionTipsInput,
+): Promise<SectionTipsResult> {
+  const baseUrl = getBackendBaseUrl();
+  const response = await fetch(`${baseUrl}/v1/sites/section-tips`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      sectionType: input.sectionType,
+      sectionTitle: input.sectionTitle ?? null,
+      businessName: input.businessName ?? null,
+      businessType: input.businessType ?? null,
+      templateId: input.templateId ?? null,
+      variant: input.variant ?? null,
+      previewDevice: input.previewDevice ?? null,
+      photoCount: input.photoCount ?? 0,
+      videoCount: input.videoCount ?? 0,
+      allowedVariants: input.allowedVariants ?? null,
+      presentSectionTypes: input.presentSectionTypes ?? null,
+      editorState: input.editorState ?? null,
+      referenceImageDataUrl: input.referenceImageDataUrl ?? null,
+      sectionImageDataUrl: input.sectionImageDataUrl ?? null,
+    }),
+  });
+  if (!response.ok) {
+    throw new BackendApiError(
+      await readBackendError(
+        response,
+        `Section tips failed (${response.status})`,
+      ),
+      response.status,
+    );
+  }
+  return (await response.json()) as SectionTipsResult;
+}
+
 export async function recommendFromReference(
   accessToken: string,
   input: RecommendFromReferenceInput,

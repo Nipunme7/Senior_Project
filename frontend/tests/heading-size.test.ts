@@ -5,6 +5,7 @@ import {
   navTextSizeRem,
   normalizeSizeScale,
   normalizeTextSizeScale,
+  overlayCopyStyle,
   overlayHeadingFontSize,
   sectionHeadingFontSize,
   textOffsetStyle,
@@ -102,9 +103,33 @@ describe("heading & navbar fluid size scales", () => {
     expect(phoneBrand).toBeLessThanOrEqual(1.3);
   });
 
-  it("moves in-flow copy left of the column instead of only centering inside it", () => {
-    expect(textOffsetStyle(50).transform).toBe("translateX(0.00rem)");
-    expect(textOffsetStyle(0).transform).toBe("translateX(-62.50rem)");
-    expect(textOffsetStyle(100).transform).toBe("translateX(62.50rem)");
+  it("maps Left↔Right 0–100 across the parent, with 50 as rest", () => {
+    const rest = textOffsetStyle(50);
+    const left = textOffsetStyle(0);
+    const right = textOffsetStyle(100);
+    expect(rest.left).toBe("0%");
+    expect(rest.transform).toBe("translateX(0%)");
+    expect(left.left).toBe("-100%");
+    expect(left.transform).toBe("translateX(100%)");
+    expect(right.left).toBe("100%");
+    expect(right.transform).toBe("translateX(-100%)");
+    expect(rest.width).toBe("fit-content");
+  });
+
+  it("places overlay copy on the full photo, 0 left / 100 right", () => {
+    const rest = overlayCopyStyle(50, 50);
+    const left = overlayCopyStyle(0, 50);
+    const right = overlayCopyStyle(100, 50);
+    expect(rest.left).toBe("50%");
+    expect(rest.transform).toBe("none");
+    expect(rest.width).toBe("min(28rem, 38%)");
+    expect(left.left).toBe("0%");
+    expect(overlayCopyStyle(56, 50).left).toBe("56%");
+    expect(overlayCopyStyle(64, 50).left).toBe("62%");
+    expect(right.left).toBe("62%");
+    expect(right.width).toBe("min(28rem, 38%)");
+    const footerRight = overlayCopyStyle(100, 50, { pinToRail: false });
+    expect(footerRight.left).toBe("100%");
+    expect(footerRight.transform).toBe("translate(-100%, -50%)");
   });
 });

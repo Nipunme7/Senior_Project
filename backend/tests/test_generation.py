@@ -96,9 +96,9 @@ def test_generate_returns_validated_config(client, monkeypatch):
     body = response.json()
     assert body["config"]["siteName"] == "Elite Cuts"
     assert body["config"]["theme"]["templateId"] == "home-trades"
-    # Recipe always keeps footer with hero when a selection is provided.
-    assert body["sectionCount"] == 3
-    assert body["sectionTypes"] == ["hero", "about", "footer"]
+    # Footer is opt-in — not injected just because hero is present.
+    assert body["sectionCount"] == 2
+    assert body["sectionTypes"] == ["hero", "about"]
     assert body["config"]["sections"][0]["variant"] == "split-right"
     assert body["site"] is None
     get_settings_clear()

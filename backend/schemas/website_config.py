@@ -65,6 +65,26 @@ class NavbarProps(BaseModel):
     barHeight: float | int | None = None
     brandFont: str | None = None
     linkFont: str | None = None
+    linkColor: str | None = None
+    ctaColor: str | None = None
+    ctaBackgroundColor: str | None = None
+
+
+class ContentBlock(BaseModel):
+    # paragraph | button — catalog pieces, never free HTML.
+    kind: str = "paragraph"
+    text: str | None = None
+    href: str | None = None
+    # solid | ghost
+    style: str | None = None
+    # left | center | right
+    align: str | None = None
+    size: float | int | None = None
+    font: str | None = None
+    color: str | None = None
+    backgroundColor: str | None = None
+    offsetX: float | int | None = None
+    offsetY: float | int | None = None
 
 
 class SectionTypographyMixin(BaseModel):
@@ -94,7 +114,19 @@ class SectionTypographyMixin(BaseModel):
     headingAlign: str | None = None
     subheadingAlign: str | None = None
     bodyAlign: str | None = None
+    contentBlocks: list[ContentBlock] | None = None
     sectionHeight: float | int | None = None
+    # Optional hrefs on named copy fields. Never raw HTML.
+    textHrefs: dict[str, str] | None = None
+    imageHref: str | None = None
+    mediaHrefs: dict[str, str] | None = None
+    # 1–60 chip size (type + padding). Same formula in studio and live.
+    ctaSize: float | int | None = None
+    secondaryCtaSize: float | int | None = None
+    ctaColor: str | None = None
+    ctaBackgroundColor: str | None = None
+    secondaryCtaColor: str | None = None
+    secondaryCtaBackgroundColor: str | None = None
 
 
 class HeroProps(SectionTypographyMixin):
@@ -210,16 +242,25 @@ class FooterProps(BaseModel):
     brandName: str | None = None
     links: list[NavLink] | None = None
     social: SocialLinks | None = None
+    address: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    hours: str | None = None
     brandSize: float | int | None = None
     linkSize: float | int | None = None
     brandFont: str | None = None
     linkFont: str | None = None
     sectionHeight: float | int | None = None
+    brandOffsetX: float | int | None = None
+    brandOffsetY: float | int | None = None
+    textOffsetX: float | int | None = None
+    textOffsetY: float | int | None = None
+    textHrefs: dict[str, str] | None = None
 
 
-# Style / position keys an owner may override for PHONE ONLY (<768px).
+# Style, position, and copy keys an owner may override for PHONE ONLY (<768px).
 # Keep in sync with PHONE_OVERRIDABLE_PROP_KEYS in
-# frontend/lib/sites/mobile-overrides.ts. Wording/content is never overridable.
+# frontend/lib/sites/mobile-overrides.ts.
 PHONE_OVERRIDABLE_PROP_KEYS: frozenset[str] = frozenset(
     {
         "textOffsetX",
@@ -251,25 +292,129 @@ PHONE_OVERRIDABLE_PROP_KEYS: frozenset[str] = frozenset(
         "verticalInset",
         "ctaStyle",
         "secondaryCtaStyle",
+        "ctaSize",
+        "secondaryCtaSize",
+        "ctaColor",
+        "ctaBackgroundColor",
+        "secondaryCtaColor",
+        "secondaryCtaBackgroundColor",
         "brandSize",
         "linkSize",
-        "ctaSize",
+        "linkColor",
         "barHeight",
         "brandFont",
         "linkFont",
         "brandSide",
         "linksAlign",
         "linkGap",
+        "brandOffsetX",
+        "brandOffsetY",
+        "heading",
+        "subheading",
+        "titleText",
+        "body",
+        "eyebrow",
+        "headline",
+        "subheadline",
+        "ctaLabel",
+        "secondaryCtaLabel",
+        "ctaHref",
+        "secondaryCtaHref",
+        "tagline",
+        "brandName",
+        "copyright",
+        "address",
+        "phone",
+        "email",
+        "hours",
+        "pullQuote",
+        "caption",
+        "kicker",
+        "description",
+        "quote",
+        "name",
+        "role",
+        "location",
+        "buttonLabel",
     }
 )
 
 
-def sanitize_mobile_props(value: object) -> dict[str, str | int | float | bool] | None:
-    """Keep only allowed scalar phone overrides; None when nothing valid remains."""
+_PHONE_BLOCK_OVERRIDE_KEYS = frozenset(
+    {
+        "size",
+        "align",
+        "font",
+        "color",
+        "backgroundColor",
+        "offsetX",
+        "offsetY",
+        "kind",
+        "text",
+        "href",
+        "style",
+    }
+)
+
+
+def _sanitize_phone_content_blocks(value: object) -> list[dict[str, str | int | float]] | None:
+    if not isinstance(value, list):
+        return None
+    rows: list[dict[str, str | int | float]] = []
+    any_override = False
+    for item in value:
+        row: dict[str, str | int | float] = {}
+        if isinstance(item, dict):
+            for key, cell in item.items():
+                if key not in _PHONE_BLOCK_OVERRIDE_KEYS:
+                    continue
+                if isinstance(cell, bool):
+                    continue
+                if isinstance(cell, (str, int, float)):
+                    row[key] = cell
+        rows.append(row)
+        if row:
+            any_override = True
+    return rows if any_override else None
+
+
+def _sanitize_phone_paragraphs(value: object) -> list[str] | None:
+    if not isinstance(value, list):
+        return None
+    return [item[:2000] for item in value if isinstance(item, str)]
+
+
+def _sanitize_phone_text_hrefs(value: object) -> dict[str, str] | None:
     if not isinstance(value, dict):
         return None
-    cleaned: dict[str, str | int | float | bool] = {}
+    cleaned: dict[str, str] = {}
+    for raw_key, raw_val in value.items():
+        if isinstance(raw_key, str) and isinstance(raw_val, str) and raw_key:
+            cleaned[raw_key[:80]] = raw_val[:2000]
+    return cleaned or None
+
+
+def sanitize_mobile_props(value: object) -> dict[str, object] | None:
+    """Keep only allowed phone overrides; None when nothing valid remains."""
+    if not isinstance(value, dict):
+        return None
+    cleaned: dict[str, object] = {}
     for key, item in value.items():
+        if key == "contentBlocks":
+            blocks = _sanitize_phone_content_blocks(item)
+            if blocks is not None:
+                cleaned["contentBlocks"] = blocks
+            continue
+        if key == "paragraphs":
+            paragraphs = _sanitize_phone_paragraphs(item)
+            if paragraphs is not None:
+                cleaned["paragraphs"] = paragraphs
+            continue
+        if key == "textHrefs":
+            hrefs = _sanitize_phone_text_hrefs(item)
+            if hrefs is not None:
+                cleaned["textHrefs"] = hrefs
+            continue
         if key not in PHONE_OVERRIDABLE_PROP_KEYS:
             continue
         if isinstance(item, bool) or isinstance(item, (str, int, float)):
@@ -286,13 +431,13 @@ class SectionBase(BaseModel):
     mediaIds: list[str] | None = None
     # Optional phone-only media; omit to reuse mediaIds on mobile.
     mobileMediaIds: list[str] | None = None
-    # Optional phone-only style/position overrides merged over props below md.
-    # Tablet/laptop/desktop always use props. Only PHONE_OVERRIDABLE_PROP_KEYS.
-    mobileProps: dict[str, str | int | float | bool] | None = None
+    # Optional phone-only overrides merged over props below md.
+    # Tablet/laptop/desktop always use props.
+    mobileProps: dict[str, object] | None = None
 
     @field_validator("mobileProps", mode="before")
     @classmethod
-    def mobile_props_allowed_keys(cls, value: object) -> dict[str, str | int | float | bool] | None:
+    def mobile_props_allowed_keys(cls, value: object) -> dict[str, object] | None:
         return sanitize_mobile_props(value)
 
     @field_validator("id")
@@ -432,10 +577,33 @@ SiteSection = Annotated[
 ]
 
 
+class OwnerBrief(BaseModel):
+    """Owner-typed wizard facts. Persist as-is; never treat generated copy as the brief."""
+
+    businessType: str | None = None
+    description: str | None = None
+    servicesText: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    hours: str | None = None
+    instagram: str | None = None
+    facebook: str | None = None
+    twitter: str | None = None
+    linkedin: str | None = None
+    tiktok: str | None = None
+    youtube: str | None = None
+    templateId: str | None = None
+    inspirationId: str | None = None
+    referenceStoragePath: str | None = None
+    referenceRationale: str | None = None
+
+
 class WebsiteConfig(BaseModel):
     siteName: str = Field(min_length=1)
     theme: ThemeConfig
     sections: list[SiteSection] = Field(min_length=1)
+    ownerBrief: OwnerBrief | None = None
 
     @field_validator("siteName")
     @classmethod

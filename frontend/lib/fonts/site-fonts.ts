@@ -165,6 +165,35 @@ export function sectionSubheadingFontSize(scale: number): string {
   return fluidClamp(minRem, maxRem, RAIL_MIN_REM, RAIL_MAX_REM);
 }
 
+/**
+ * Catalog CTA chip size. Same rem in studio, preview, and live.
+ * 5 ≈ original HyperUI button (1rem type, ~2.75rem tall).
+ */
+function buttonFontRemValue(scale: number): number {
+  const n = clamp(scale, 1, TEXT_SIZE_SCALE_MAX);
+  const base = 0.7 + Math.min(n, TEXT_SIZE_BASE_STEPS) * 0.06;
+  return base + Math.max(0, n - TEXT_SIZE_BASE_STEPS) * 0.12;
+}
+
+export function catalogButtonSizeStyle(
+  scale: number | string | undefined | null,
+  fallback = 5,
+): CSSProperties {
+  const n = normalizeTextSizeScale(scale, fallback);
+  const maxRem = buttonFontRemValue(n);
+  const minRem = Math.min(maxRem, Math.max(0.8, maxRem * 0.88));
+  const extra = Math.max(0, n - TEXT_SIZE_BASE_STEPS);
+  const padY = 0.28 + Math.min(n, TEXT_SIZE_BASE_STEPS) * 0.07 + extra * 0.04;
+  const padX = 0.7 + Math.min(n, TEXT_SIZE_BASE_STEPS) * 0.11 + extra * 0.06;
+  const minH = 1.85 + Math.min(n, TEXT_SIZE_BASE_STEPS) * 0.18 + extra * 0.1;
+  return {
+    fontSize: fluidClamp(minRem, maxRem, RAIL_MIN_REM, RAIL_MAX_REM),
+    padding: `${padY.toFixed(2)}rem ${padX.toFixed(2)}rem`,
+    minHeight: `${minH.toFixed(2)}rem`,
+    lineHeight: 1.15,
+  };
+}
+
 export function normalizeSizeScale(
   value: number | string | undefined | null,
   fallback: number,
@@ -217,22 +246,38 @@ export function textAlignFromOffset(offsetX: number): "left" | "center" | "right
   return "center";
 }
 
-/** Position a copy block with a continuous horizontal slider (in-flow). */
+/**
+ * Extra Up↔Down rem travel for in-flow copy (0–100 slider, 50 = rest).
+ * Horizontal range uses % of the section, not rem — rem + width:100% either
+ * cancelled out or flew into overflow:hidden.
+ */
+export const FLOW_OFFSET_Y_REM = 8;
+
+/**
+ * Map Left↔Right 0–100 across the full parent (Visit band / site-rail).
+ *
+ * 50 = rest (no shift), same seat as before. 0 = far left, 100 = far right
+ * (right edges of copy and parent line up). Copy is a bounded column so
+ * translateX is % of the box — a 100%-wide box cancelled all movement.
+ */
 export function textOffsetStyle(
   offsetX: number,
   offsetY?: number,
 ): CSSProperties {
   const x = normalizeOffset(offsetX, 50);
   const y = offsetY == null ? null : normalizeOffset(offsetY, 50);
-  const shiftY = y == null ? null : `${((y - 50) * 0.35).toFixed(2)}rem`;
-  // Rem nudge from center — same idea as split photos, so Left actually
-  // reaches the page margin instead of stalling inside the column.
-  const shiftX = `${((x - 50) * 1.25).toFixed(2)}rem`;
+  const span = (x - 50) * 2;
+  const shiftY =
+    y == null
+      ? null
+      : `${(((y - 50) / 50) * FLOW_OFFSET_Y_REM).toFixed(2)}rem`;
   return {
     position: "relative",
-    transform: `translateX(${shiftX})`,
-    width: "100%",
-    maxWidth: "100%",
+    left: `${span}%`,
+    transform: `translateX(${-span}%)`,
+    width: "fit-content",
+    maxWidth: "min(28rem, 90%)",
+    boxSizing: "border-box",
     ...(shiftY == null ? {} : { marginTop: shiftY }),
     ...(shiftY == null
       ? {}
@@ -241,9 +286,32 @@ export function textOffsetStyle(
 }
 
 /**
- * Wrapper for overlay copy. Exposes the Up↔Down value (0–100) so the phone
- * layout can place the in-flow copy block inside the photo band; at >= 768px
- * the wrapper is `display: contents` and the absolute `overlayCopyStyle` rules.
+ * Extra Left↔Right / Up↔Down for one paragraph or button.
+ * 50 = rest (stays in the column). Each step nudges a little — no snap.
+ */
+export function blockOffsetStyle(
+  offsetX: number,
+  offsetY?: number,
+  opts?: { overlay?: boolean },
+): CSSProperties {
+  const x = normalizeOffset(offsetX, 50);
+  const y = offsetY == null ? null : normalizeOffset(offsetY, 50);
+  const shiftY =
+    y == null
+      ? null
+      : `${(((y - 50) / 50) * 8).toFixed(2)}rem`;
+  const span = (x - 50) * (opts?.overlay ? 0.55 : 0.7);
+  return {
+    position: "relative",
+    left: `${span}%`,
+    maxWidth: "100%",
+    ...(shiftY == null ? {} : { marginTop: shiftY }),
+  };
+}
+
+/**
+ * Wrapper for overlay copy. `--site-copy-y` (0–100) splits the photo band
+ * above/below the copy on every device: 0 = top, 50 = middle, 100 = bottom.
  */
 export function overlayCopySlotStyle(offsetY: number): CSSProperties {
   return {
@@ -251,26 +319,52 @@ export function overlayCopySlotStyle(offsetY: number): CSSProperties {
   } as CSSProperties;
 }
 
+/** Share of the photo kept for overlay copy so it never wraps into a word-ladder. */
+const OVERLAY_COPY_COL_PCT = 38;
+
 /**
- * Absolute placement inside a full-bleed overlay (hero / custom page photo).
- * 0,0 = top-left; 50,50 = center; 100,100 = bottom-right.
+ * Absolute placement inside the full photo band (not the 64rem rail).
+ *
+ * Scrubbable 0–100 (50 = rest): a readable column whose left edge sits at `x%`.
+ * Rest = right half of the photo. High slider values clamp so the column
+ * never shrinks. Footer `pinToRail: false` keeps point placement.
  */
 export function overlayCopyStyle(
   offsetX: number,
   offsetY: number,
+  opts?: { pinToRail?: boolean },
 ): CSSProperties {
   const x = normalizeOffset(offsetX, 50);
   const y = normalizeOffset(offsetY, 50);
+
+  if (opts?.pinToRail === false) {
+    return {
+      position: "absolute",
+      left: `${x}%`,
+      top: `${y}%`,
+      transform: `translate(-${x}%, -${y}%)`,
+      textAlign: textAlignFromOffset(x),
+      width: "fit-content",
+      maxWidth: "min(36rem, calc(100% - 1.5rem))",
+      boxSizing: "border-box",
+      overflowWrap: "break-word",
+      zIndex: 10,
+    };
+  }
+
+  const left = Math.min(x, 100 - OVERLAY_COPY_COL_PCT);
   return {
-    position: "absolute",
-    left: `${x}%`,
-    top: `${y}%`,
-    transform: `translate(-${x}%, -${y}%)`,
-    textAlign: textAlignFromOffset(x),
-    width: "min(92%, 48rem)",
-    maxWidth: "calc(100% - 1.5rem)",
+    position: "relative",
+    left: `${left}%`,
+    top: "auto",
+    transform: "none",
+    textAlign: "left",
+    width: `min(28rem, ${OVERLAY_COPY_COL_PCT}%)`,
+    maxWidth: `min(28rem, ${OVERLAY_COPY_COL_PCT}%)`,
     boxSizing: "border-box",
     overflowWrap: "break-word",
+    paddingRight: "1.25rem",
+    flex: "0 0 auto",
     zIndex: 10,
   };
 }

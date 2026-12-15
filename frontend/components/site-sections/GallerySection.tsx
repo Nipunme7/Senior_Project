@@ -12,6 +12,8 @@ import {
   normalizeSectionTextAlign,
 } from "@/components/site-sections/SectionIntro";
 import { ResponsiveSectionImage } from "@/components/site-sections/ResponsiveSectionImage";
+import { LinkedMedia } from "@/components/site-sections/LinkedText";
+import { resolvePhotoHref } from "@/lib/sites/text-hrefs";
 
 /**
  * Gallery using HyperUI product-collection / rounded grid patterns (MIT).
@@ -21,13 +23,15 @@ function GalleryImage({
   asset,
   mobileAsset,
   className,
+  href,
 }: {
   asset: MediaAsset;
   mobileAsset?: MediaAsset;
   className?: string;
+  href?: string;
 }) {
-  if (mobileAsset?.url && mobileAsset.url !== asset.url) {
-    return (
+  const photo = (
+    mobileAsset?.url && mobileAsset.url !== asset.url ? (
       <ResponsiveSectionImage
         desktop={asset}
         mobile={mobileAsset}
@@ -35,10 +39,12 @@ function GalleryImage({
         positionClass=""
         containClassName={className ?? "h-auto w-full object-contain"}
       />
-    );
-  }
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={asset.url} alt={asset.alt} className={className} />;
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={asset.url} alt={asset.alt} className={className} />
+    )
+  );
+  return <LinkedMedia href={href}>{photo}</LinkedMedia>;
 }
 
 export function GallerySection({
@@ -82,6 +88,7 @@ export function GallerySection({
               <GalleryImage
                 asset={featured}
                 mobileAsset={mobileImages[0]}
+                href={resolvePhotoHref(props, featured.id)}
                 className={
                   showAll
                     ? `h-auto w-full ${fitPos}`
@@ -97,6 +104,7 @@ export function GallerySection({
                 <GalleryImage
                   asset={asset}
                   mobileAsset={mobileImages[restIndex + 1]}
+                  href={resolvePhotoHref(props, asset.id)}
                   className={
                     showAll
                       ? `h-auto w-full ${fitPos}`
@@ -125,6 +133,7 @@ export function GallerySection({
                 <GalleryImage
                   asset={asset}
                   mobileAsset={mobileImages[index]}
+                  href={resolvePhotoHref(props, asset.id)}
                   className={
                     showAll
                       ? `h-auto w-full ${fitPos}`
@@ -153,6 +162,7 @@ export function GallerySection({
               <GalleryImage
                 asset={asset}
                 mobileAsset={mobileImages[index]}
+                href={resolvePhotoHref(props, asset.id)}
                 className={
                   showAll
                     ? `h-auto w-full ${fitPos}`

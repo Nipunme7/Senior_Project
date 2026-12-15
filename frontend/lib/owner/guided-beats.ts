@@ -110,13 +110,23 @@ export const GUIDED_STUDIO_BEATS: GuidedBeat[] = [
     minPhotos: 0,
     optional: true,
   },
+  {
+    type: "footer",
+    title: "Footer",
+    why: "Closing bar — location, phone, hours, social, and copyright. Only on the site if you add it.",
+    questions: [
+      "Check address, phone, email, and hours.",
+      "Brand name and copyright sit with the contact details.",
+    ],
+    minPhotos: 0,
+    optional: true,
+  },
 ];
 
 /** Always assembled even if not in the studio loop yet. */
 export const GUIDED_STARTER_SECTIONS: SectionType[] = [
   "navbar",
   "hero",
-  "footer",
 ];
 
 /** Friendly “another page” destinations the AI/us can create. */
@@ -177,6 +187,12 @@ export const ADDABLE_SECTION_TYPES: {
     label: "Call to action",
     defaultButton: "Next",
     blurb: "A closing invite before the footer",
+  },
+  {
+    type: "footer",
+    label: "Footer",
+    defaultButton: "Footer",
+    blurb: "Location, phone, hours, social, and copyright at the bottom",
   },
 ];
 
@@ -244,7 +260,7 @@ export function sectionsFromNavLinks(
     middle.push(type);
     seen.add(type);
   }
-  return ["navbar", "hero", ...middle, "footer"];
+  return ["navbar", "hero", ...middle];
 }
 
 /**
@@ -340,6 +356,38 @@ export function referenceMatchTips(rationale?: string | null): string[] {
   return tips;
 }
 
+export interface SectionAiGuide {
+  /** Screenshot / match note, if the owner uploaded a reference. */
+  look: string | null;
+  /** Short do-this list for the open section only. */
+  tips: string[];
+}
+
+/**
+ * Editor card copy: the screenshot match note plus a few steps for this page.
+ * Does not mix navbar wiring tips into hero, etc.
+ */
+export function buildSectionAiGuide(input: {
+  sectionType: SectionType;
+  rationale?: string | null;
+  questions?: string[];
+  coachNeeds?: string[];
+  referenceHint?: string | null;
+}): SectionAiGuide {
+  const look =
+    input.rationale?.trim() ||
+    input.referenceHint?.trim() ||
+    null;
+  const fromCoach = (input.coachNeeds ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const fromBeat = (input.questions ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const tips = (fromBeat.length > 0 ? fromBeat : fromCoach).slice(0, 4);
+  return { look, tips };
+}
+
 /** scroll = main front; page = another guided page we create (never a typed URL). */
 export type NavLinkMode = "scroll" | "page";
 
@@ -418,10 +466,12 @@ export function pruneConfigToNavAndStarter(
   links: EditableNavLink[],
 ): WebsiteConfig {
   const allowed = new Set<SectionType>(sectionsFromNavLinks(links));
-  // Starter floor — even if nav is empty/weird.
+  // Starter floor — even if nav is empty/weird. Footer stays only if already on the site.
   allowed.add("navbar");
   allowed.add("hero");
-  allowed.add("footer");
+  if (config.sections.some((section) => section.type === "footer")) {
+    allowed.add("footer");
+  }
 
   const sections = config.sections.filter((section) =>
     allowed.has(section.type),
@@ -680,10 +730,12 @@ export function stubSectionForType(
       return {
         id: "footer_01",
         type: "footer",
-        variant: "basic",
+        variant: "mega-columns",
         props: {
           brandName: businessName,
+          tagline: "Visit us",
           copyright: `© ${businessName}`,
+          sectionHeight: 1,
         },
       };
     default: {
@@ -800,7 +852,7 @@ export function withWorkingScrollNav<T extends { sections: readonly { id: string
     preferredLinks = salvagedFromConfig;
   }
 
-  let links = scrollNavbarLinksForConfig(types, preferredLinks, anchors);
+  const links = scrollNavbarLinksForConfig(types, preferredLinks, anchors);
   const contactHref = present.has("contact") ? "#contact_01" : null;
   const fallbackHref =
     links.find((link) => link.href === "#contact_01")?.href ??
@@ -824,19 +876,8 @@ export function withWorkingScrollNav<T extends { sections: readonly { id: string
       } else {
         props.ctaHref = resolvedCta;
       }
-      // Solid Visit CTA → drop a duplicate text "Visit" link only.
-      // Do not strip Home (or other) text links just because the CTA matches.
-      const ctaLabel = String(props.ctaLabel || "").trim().toLowerCase();
-      const ctaHref = String(props.ctaHref || "");
-      if (ctaLabel === "visit" && ctaHref) {
-        links = links.filter(
-          (link) =>
-            !(
-              link.href === ctaHref &&
-              link.label.trim().toLowerCase() === "visit"
-            ),
-        );
-      }
+      // Keep the solid right-side button independent of menu links.
+      // Owners can have a "Visit" page *and* a "Visit" button pointing elsewhere.
       props.links = links;
       return { ...section, props };
     }

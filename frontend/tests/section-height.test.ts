@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  footerStageMinRem,
   mediaBandAspectRatio,
   mediaBandHeightStyle,
   normalizeSectionHeight,
@@ -20,6 +21,14 @@ describe("section height", () => {
   it("does not apply rem padding until the owner sets a value", () => {
     expect(sectionPadProps(undefined).style).toBeUndefined();
     expect(sectionPadProps(3).style?.paddingTop).toBe(sectionPadYRem(3));
+  });
+
+  it("starts the footer compact and only grows when the slider goes up", () => {
+    expect(Number.parseFloat(footerStageMinRem(undefined))).toBe(
+      Number.parseFloat(footerStageMinRem(1)),
+    );
+    expect(Number.parseFloat(footerStageMinRem(1))).toBeLessThan(9);
+    expect(Number.parseFloat(footerStageMinRem(10))).toBeGreaterThan(35);
   });
 
   it("shortens full-bleed photo bands by aspect (width stays 100%)", () => {

@@ -90,6 +90,7 @@ export function ServicesSection({
           fitFallback="contain"
           position={position}
           sectionHeight={props.sectionHeight}
+          href={props.imageHref}
           veil={<div className="absolute inset-0 bg-black/30" aria-hidden />}
         >
           <SectionIntro

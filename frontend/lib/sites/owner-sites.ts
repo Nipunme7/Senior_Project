@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { SITE_MEDIA_BUCKET } from "@/lib/media/constants";
 import { mediaRowsToSignedAssets } from "@/lib/media/resolve-rows";
 import type { MediaRow, SiteRow, SiteStatus } from "@/lib/supabase/database.types";
 import { parseWebsiteConfig } from "@/lib/supabase/parse-website-config";
@@ -138,6 +139,72 @@ export async function publishOwnerSite(
   }
 
   return data as SiteRow;
+}
+
+export function sitesAfterDelete(
+  sites: SiteRow[],
+  deletedId: string,
+): { remaining: SiteRow[]; next: SiteRow | null } {
+  const remaining = sites.filter((row) => row.id !== deletedId);
+  return { remaining, next: remaining[0] ?? null };
+}
+
+/**
+ * Delete an owned site, its media rows (cascade), and Storage objects.
+ * Storage is removed first so RLS still sees the site folder as owned.
+ */
+export async function deleteOwnerSite(
+  supabase: SupabaseClient,
+  ownerId: string,
+  siteId: string,
+): Promise<void> {
+  const { data: owned, error: lookupError } = await supabase
+    .from("sites")
+    .select("id")
+    .eq("id", siteId)
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+
+  if (lookupError) {
+    throw new Error(lookupError.message);
+  }
+  if (!owned) {
+    throw new Error("That website was not found, or you don’t own it.");
+  }
+
+  const { data: media, error: mediaError } = await supabase
+    .from("media")
+    .select("storage_path")
+    .eq("site_id", siteId);
+
+  if (mediaError) {
+    throw new Error(mediaError.message);
+  }
+
+  const paths = (media ?? [])
+    .map((row) => row.storage_path)
+    .filter((path): path is string => Boolean(path));
+
+  if (paths.length > 0) {
+    const { error: storageError } = await supabase.storage
+      .from(SITE_MEDIA_BUCKET)
+      .remove(paths);
+    if (storageError) {
+      throw new Error(
+        `Could not remove this website’s files: ${storageError.message}`,
+      );
+    }
+  }
+
+  const { error: deleteError } = await supabase
+    .from("sites")
+    .delete()
+    .eq("id", siteId)
+    .eq("owner_id", ownerId);
+
+  if (deleteError) {
+    throw new Error(deleteError.message);
+  }
 }
 
 /** Load an owned site (draft or published) by slug for owner preview. */

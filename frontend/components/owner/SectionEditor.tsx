@@ -10,10 +10,13 @@ import {
 import {
   MEDIA_SECTION_TYPES,
   PROTECTED_SECTION_TYPES,
+  prettyVariantLabel,
   sectionDisplayName,
   sectionLabel,
-  toggleMediaId,
-  variantsForSection,
+  attachUploadedMediaIds,
+  heroVariantForMedia,
+  mergeSectionMediaIds,
+  variantsForEditor,
 } from "@/lib/sites/section-edit";
 import {
   editableNavFromHref,
@@ -22,14 +25,19 @@ import {
   type EditableNavLink,
 } from "@/lib/owner/guided-beats";
 import type {
+  HeroVariant,
   MediaAsset,
   NavLink,
+  SectionContentBlock,
   SectionType,
   SiteSection,
   SocialLinks,
   TestimonialItem,
 } from "@/lib/types/website-config";
-import { SOCIAL_ENTRIES } from "@/components/site-sections/SocialLinksList";
+import {
+  SOCIAL_ENTRIES,
+  socialProfileHref,
+} from "@/components/site-sections/SocialLinksList";
 import {
   SITE_FONTS,
   fontIdFromLegacyStyle,
@@ -45,14 +53,23 @@ import {
 } from "@/lib/media/image-fit";
 import { normalizeSectionHeight } from "@/components/site-sections/mit-ui";
 import {
-  bodyFromParagraphs,
+  contentBlocksFromProps,
   paragraphsFromProps,
+  patchContentBlocks,
 } from "@/lib/sites/section-copy";
+import {
+  normalizeOwnerHref,
+  patchTextHrefs,
+  readTextHref,
+  wrapSelectionWithLink,
+  wrapSelectionWithMark,
+} from "@/lib/sites/text-hrefs";
 import {
   TextColorPicker,
   type ThemeColorSwatches,
 } from "@/components/owner/TextColorPicker";
 import type { PreviewDeviceId } from "@/lib/preview/preview-viewport";
+import { EditorTutorial } from "@/components/owner/EditorTutorial";
 
 interface SectionEditorProps {
   section: SiteSection;
@@ -73,8 +90,13 @@ interface SectionEditorProps {
   canDelete?: boolean;
   /** Fires on every local edit so the live preview can update immediately. */
   onDraftChange?: (section: SiteSection) => void;
-  /** Guided tips / questions for this section. */
+  /** Friendly name when the section has no custom tab title (e.g. Main front page). */
+  displayTitle?: string;
+  /** One-line what this page is for. */
+  displayWhy?: string;
+  /** Live Gemini tips for this section (from reference + preview snapshot). */
   aiTips?: string[];
+  tipsBusy?: boolean;
   /** Rewrite only this section’s copy with AI. */
   onRewriteWithAi?: () => void | Promise<void>;
   rewriting?: boolean;
@@ -118,7 +140,10 @@ export function SectionEditor({
   onDelete,
   canDelete = false,
   onDraftChange,
+  displayTitle,
+  displayWhy,
   aiTips = [],
+  tipsBusy = false,
   onRewriteWithAi,
   rewriting = false,
   onUploadFiles,
@@ -126,6 +151,8 @@ export function SectionEditor({
   onRecommendPhoneFocus,
 }: SectionEditorProps) {
   const [draft, setDraft] = useState<SiteSection>(section);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
   const [focusingPhone, setFocusingPhone] = useState(false);
   const [focusHint, setFocusHint] = useState<string | null>(null);
   const [focusError, setFocusError] = useState<string | null>(null);
@@ -134,7 +161,13 @@ export function SectionEditor({
     draftRef.current = draft;
   }, [draft]);
 
-  const variants = variantsForSection(draft.type, templateId);
+  const hasVideo = (draft.mediaIds ?? []).some(
+    (id) => mediaById[id]?.type === "video",
+  );
+  const variants = variantsForEditor(draft.type, templateId, {
+    hasVideo,
+    currentVariant: draft.variant,
+  });
   const showMedia = MEDIA_SECTION_TYPES.has(draft.type);
   const multiMedia = draft.type === "gallery";
   const mediaIds = Object.keys(mediaById);
@@ -151,6 +184,40 @@ export function SectionEditor({
     draftRef.current = next;
     setDraft(next);
     onDraftChange?.(next);
+  }
+
+  function commitDesktopMedia(
+    nextIds: string[],
+    uploadedHasVideo = false,
+  ) {
+    const current = draftRef.current;
+    if (current.type === "hero") {
+      commitDraft({
+        ...current,
+        mediaIds: nextIds,
+        variant: heroVariantForMedia(
+          current.type,
+          current.variant,
+          nextIds,
+          mediaById,
+          templateId,
+          uploadedHasVideo,
+        ) as HeroVariant,
+      });
+      return;
+    }
+    commitDraft({
+      ...current,
+      mediaIds: nextIds,
+    });
+  }
+
+  function commitPhoneMedia(nextIds: string[]) {
+    const current = draftRef.current;
+    commitDraft({
+      ...current,
+      mobileMediaIds: nextIds.length > 0 ? nextIds : undefined,
+    });
   }
 
   const phoneView = previewDevice === "mobile";
@@ -278,8 +345,16 @@ export function SectionEditor({
         Shown on desktop, laptop, and tablet (and on phone if no phone-only
         photo is selected).
       </p>
+      {selectedMobileMediaIds.length > 0 &&
+      selectedMediaIds.length > 0 &&
+      selectedMediaIds.join() === selectedMobileMediaIds.join() ? (
+        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-950">
+          This is the same photo as Phone. Pick a different desktop photo so
+          laptop, tablet, and desktop stay on the original image.
+        </p>
+      ) : null}
       {selectedAssets.length > 0 ? (
-        <div className="mt-3 overflow-hidden rounded-xl border border-[#99f6e4] bg-[#f0fdfa]">
+        <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {selectedAssets[0]?.type === "image" ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -288,23 +363,60 @@ export function SectionEditor({
               className="aspect-[16/10] w-full bg-white object-contain"
             />
           ) : (
-            <div className="flex aspect-[16/10] items-center justify-center bg-slate-100 text-sm text-slate-500">
-              Video on this page
-            </div>
+            <video
+              src={selectedAssets[0]?.url}
+              muted
+              playsInline
+              preload="metadata"
+              className="aspect-[16/10] w-full bg-slate-900 object-cover"
+              aria-label={selectedAssets[0]?.alt || "Video on this page"}
+            />
           )}
-          <p className="px-3 py-2 text-xs font-medium text-[#0f766e]">
+          <p className="px-3 py-2 text-xs font-medium text-slate-700">
             Desktop, laptop &amp; tablet
             {selectedAssets.length > 1
               ? ` · ${selectedAssets.length} photos`
               : ""}
           </p>
+          <div className="group px-3 pb-3">
+            <QuietLinkControl
+              href={
+                multiMedia
+                  ? readTextHref(
+                      (draft.props as { mediaHrefs?: Record<string, string> })
+                        .mediaHrefs,
+                      selectedAssets[0].id,
+                    )
+                  : String(
+                      (draft.props as { imageHref?: string }).imageHref ?? "",
+                    )
+              }
+              hint="Optional: make this photo a link"
+              onChange={(href) => {
+                if (multiMedia) {
+                  updateProps({
+                    mediaHrefs: patchTextHrefs(
+                      (draft.props as { mediaHrefs?: Record<string, string> })
+                        .mediaHrefs,
+                      selectedAssets[0].id,
+                      href,
+                    ),
+                  });
+                  return;
+                }
+                updateProps({
+                  imageHref: normalizeOwnerHref(href) || undefined,
+                });
+              }}
+            />
+          </div>
         </div>
       ) : onUploadFiles ? (
         <label
           data-upload-button="desktop"
-          className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#99f6e4] bg-[#f0fdfa] px-4 py-5 text-center transition hover:border-[#0f766e]"
+          className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4 py-5 text-center hover:border-slate-400"
         >
-          <span className="text-sm font-medium text-[#0f766e]">
+          <span className="text-sm font-medium text-slate-800">
             {uploading ? "Uploading…" : "Add image"}
           </span>
           <span className="mt-1 text-xs text-[#64748b]">
@@ -327,13 +439,16 @@ export function SectionEditor({
                   : [];
                 if (ids.length === 0) return;
                 const current = draftRef.current;
-                const nextIds = multiMedia
-                  ? [...(current.mediaIds ?? []), ...ids]
-                  : [ids[0]];
-                commitDraft({
-                  ...current,
-                  mediaIds: nextIds,
-                });
+                commitDesktopMedia(
+                  attachUploadedMediaIds(
+                    current.mediaIds,
+                    ids,
+                    selected,
+                    mediaById,
+                    { multi: multiMedia },
+                  ),
+                  selected.some((file) => file.type.startsWith("video/")),
+                );
               })();
             }}
           />
@@ -370,13 +485,16 @@ export function SectionEditor({
                   : [];
                 if (ids.length === 0) return;
                 const current = draftRef.current;
-                const nextIds = multiMedia
-                  ? [...(current.mediaIds ?? []), ...ids]
-                  : [ids[0]];
-                commitDraft({
-                  ...current,
-                  mediaIds: nextIds,
-                });
+                commitDesktopMedia(
+                  attachUploadedMediaIds(
+                    current.mediaIds,
+                    ids,
+                    selected,
+                    mediaById,
+                    { multi: multiMedia },
+                  ),
+                  selected.some((file) => file.type.startsWith("video/")),
+                );
               })();
             }}
           />
@@ -397,12 +515,14 @@ export function SectionEditor({
                   type="button"
                   onClick={() => {
                     const current = draftRef.current;
-                    commitDraft({
-                      ...current,
-                      mediaIds: toggleMediaId(current.mediaIds, id, {
-                        multi: multiMedia,
-                      }),
-                    });
+                    commitDesktopMedia(
+                      mergeSectionMediaIds(
+                        current.mediaIds,
+                        id,
+                        mediaById,
+                        { multi: multiMedia },
+                      ),
+                    );
                   }}
                   className={`owner-choice w-full overflow-hidden p-0 ${
                     selected ? "owner-choice-selected" : ""
@@ -416,9 +536,14 @@ export function SectionEditor({
                       className="aspect-[4/3] w-full object-cover"
                     />
                   ) : (
-                    <div className="flex aspect-[4/3] items-center justify-center bg-slate-100 text-[10px] uppercase tracking-wider text-slate-500">
-                      Video
-                    </div>
+                    <video
+                      src={asset?.url}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="aspect-[4/3] w-full bg-slate-900 object-cover"
+                      aria-label={asset?.alt || "Video"}
+                    />
                   )}
                   <p className="truncate px-2 py-1.5 text-left text-[11px] text-slate-600">
                     {selected ? "Desktop+ · " : "Tap to use · "}
@@ -436,20 +561,17 @@ export function SectionEditor({
   const phoneMediaBlock = (
     <div
       className={
-        isPhonePreview
-          ? "rounded-xl border border-[#99f6e4] bg-[#f0fdfa]/60 p-3"
-          : ""
+        isPhonePreview ? "rounded-xl border border-slate-200 bg-slate-50 p-3" : ""
       }
     >
-      <p className="owner-label">
-        Phone-only {multiMedia ? "photos" : "photo"} (optional)
+      <p className="text-sm font-medium text-slate-800">
+        Phone {multiMedia ? "photos" : "photo or video"}
       </p>
-      <p className="mt-1 text-xs font-normal text-[#64748b]">
-        Only shown on phones. Does not change tablet, laptop, or desktop
-        {isPhonePreview ? " — you are editing Phone view." : "."}
+      <p className="mt-1 text-xs text-slate-500">
+        Its own picture or clip — tablet, laptop, and desktop stay as they are.
       </p>
       {selectedMobileMediaIds.length > 0 ? (
-        <div className="mt-3 overflow-hidden rounded-xl border border-[#99f6e4] bg-white">
+        <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {selectedMobileAssets[0]?.type === "image" ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -457,9 +579,18 @@ export function SectionEditor({
               alt={selectedMobileAssets[0].alt || "Phone photo"}
               className="aspect-[4/3] w-full bg-white object-contain"
             />
-          ) : null}
+          ) : (
+            <video
+              src={selectedMobileAssets[0]?.url}
+              muted
+              playsInline
+              preload="metadata"
+              className="aspect-[4/3] w-full bg-slate-900 object-cover"
+              aria-label={selectedMobileAssets[0]?.alt || "Phone video"}
+            />
+          )}
           <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <p className="text-xs font-medium text-[#0f766e]">
+            <p className="text-xs font-medium text-slate-700">
               Phone only
               {selectedMobileMediaIds.length > 1
                 ? ` · ${selectedMobileMediaIds.length} photos`
@@ -484,18 +615,18 @@ export function SectionEditor({
       {onUploadFiles ? (
         <label
           data-upload-button="phone"
-          className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#99f6e4] bg-white px-4 py-3 text-center transition hover:border-[#0f766e]"
+          className="mt-3 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-center hover:border-slate-400"
         >
-          <span className="text-xs font-medium text-[#0f766e]">
-            {uploading ? "Uploading…" : "Upload phone-only photo"}
+          <span className="text-xs font-medium text-slate-800">
+            {uploading ? "Uploading…" : "Upload a phone photo or video"}
           </span>
           <span className="mt-0.5 text-[11px] text-[#64748b]">
-            Portrait or square · keeps laptop, tablet &amp; desktop unchanged
+            Only on phones · laptop, tablet &amp; desktop stay unchanged
           </span>
           <input
             className="sr-only"
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,video/mp4"
             multiple={multiMedia}
             disabled={uploading || saving}
             onChange={(event) => {
@@ -509,13 +640,15 @@ export function SectionEditor({
                   : [];
                 if (ids.length === 0) return;
                 const current = draftRef.current;
-                const nextMobileIds = multiMedia
-                  ? [...(current.mobileMediaIds ?? []), ...ids]
-                  : [ids[0]];
-                commitDraft({
-                  ...current,
-                  mobileMediaIds: nextMobileIds,
-                });
+                commitPhoneMedia(
+                  attachUploadedMediaIds(
+                    current.mobileMediaIds,
+                    ids,
+                    selected,
+                    mediaById,
+                    { multi: multiMedia },
+                  ),
+                );
               })();
             }}
           />
@@ -527,9 +660,7 @@ export function SectionEditor({
         </p>
       ) : (
         <ul className="mt-3 grid grid-cols-2 gap-2">
-          {mediaIds
-            .filter((id) => mediaById[id]?.type === "image")
-            .map((id) => {
+          {mediaIds.map((id) => {
               const asset = mediaById[id];
               const selected = (draft.mobileMediaIds ?? []).includes(id);
               return (
@@ -538,31 +669,38 @@ export function SectionEditor({
                     type="button"
                     onClick={() => {
                       const current = draftRef.current;
-                      const nextMobile = multiMedia
-                        ? toggleMediaId(current.mobileMediaIds, id, {
-                            multi: true,
-                          })
-                        : (current.mobileMediaIds ?? [])[0] === id
-                          ? []
-                          : [id];
-                      commitDraft({
-                        ...current,
-                        mobileMediaIds:
-                          nextMobile.length > 0 ? nextMobile : undefined,
-                      });
+                      commitPhoneMedia(
+                        mergeSectionMediaIds(
+                          current.mobileMediaIds,
+                          id,
+                          mediaById,
+                          { multi: multiMedia },
+                        ),
+                      );
                     }}
                     className={`owner-choice w-full overflow-hidden p-0 ${
                       selected ? "owner-choice-selected" : ""
                     }`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={asset.url}
-                      alt={asset.alt || id}
-                      className="aspect-[3/4] w-full object-cover"
-                    />
+                    {asset?.type === "image" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={asset.url}
+                        alt={asset.alt || id}
+                        className="aspect-[3/4] w-full object-cover"
+                      />
+                    ) : (
+                      <video
+                        src={asset?.url}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="aspect-[3/4] w-full bg-slate-900 object-cover"
+                        aria-label={asset?.alt || "Video"}
+                      />
+                    )}
                     <p className="truncate px-2 py-1.5 text-left text-[11px] text-slate-600">
-                      {selected ? "Phone only · " : ""}
+                      {selected ? "Phone only · " : "Tap to use · "}
                       {asset?.alt || id.slice(0, 8)}
                     </p>
                   </button>
@@ -575,62 +713,107 @@ export function SectionEditor({
   );
 
   return (
-    <div className="flex h-full flex-col bg-white">
-      <div className="border-b border-[#e2e8f0] px-4 py-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#0f766e]">
-          Edit section
-        </p>
-        <h2 className="owner-heading mt-1 text-xl">
-          {sectionDisplayName(draft)}
-        </h2>
-        {isBlankStudio ? (
-          <p className="mt-0.5 text-[11px] text-[#94a3b8]">Custom page</p>
-        ) : null}
+    <div className="relative flex h-full flex-col bg-white">
+      <div className="flex items-start justify-between gap-3 border-b border-[#e2e8f0] px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-medium text-slate-900">
+            {sectionDisplayName(draft, displayTitle)}
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {isBlankStudio
+              ? "Custom page"
+              : displayWhy?.trim() || "Edit this section"}
+          </p>
+        </div>
+        <div className="relative flex shrink-0 items-center gap-1.5">
+          <>
+            <button
+              type="button"
+              className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:border-slate-300"
+              aria-expanded={tipsOpen}
+              aria-haspopup="dialog"
+              onClick={() => setTipsOpen((open) => !open)}
+            >
+              {tipsBusy && aiTips.length === 0 ? "Tips…" : "Tips"}
+            </button>
+            {tipsOpen ? (
+              <div
+                data-editor-ai-guide=""
+                role="dialog"
+                aria-label="Tips for this page"
+                className="absolute right-0 top-[calc(100%+0.4rem)] z-30 w-[min(18rem,calc(100vw-2.5rem))] rounded-lg border border-slate-200 bg-white p-3 shadow-lg"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-medium text-slate-800">
+                    Tips for this page
+                  </p>
+                  <button
+                    type="button"
+                    className="text-xs text-slate-500 underline"
+                    onClick={() => setTipsOpen(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                {tipsBusy && aiTips.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-400">
+                    Looking at this section…
+                  </p>
+                ) : aiTips.length > 0 ? (
+                  <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600">
+                    {aiTips.map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-400">
+                    No tips yet — try this page again in a moment.
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </>
+          <button
+            type="button"
+            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:border-slate-300"
+            onClick={() => setHelpOpen(true)}
+          >
+            How this works
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
         {phoneView ? (
           <div
             data-editor-device-banner="phone"
-            className="rounded-xl border border-[#99f6e4] bg-[#f0fdfa] p-3"
+            className="border-l-2 border-slate-300 pl-3"
           >
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0f766e]">
-              Editing Phone view
-            </p>
-            <p className="mt-1 text-xs text-[#134e4a]">
-              Position, size, font, color and photo-framing changes apply to{" "}
-              <strong>phones only</strong>. Tablet, laptop and desktop stay
-              exactly as they are. Wording is shared by every device.
+            <p className="text-sm text-slate-800">Phone view</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Changes here stay on phones. Other views are unchanged.
             </p>
             {phoneHasOverrides ? (
               <button
                 type="button"
-                className="owner-btn-ghost mt-2 !py-1.5 text-xs"
+                className="mt-2 text-xs text-slate-600 underline"
                 disabled={saving}
                 onClick={() => commitDraft(clearPhoneOverrides(draftRef.current))}
               >
-                Reset phone layout to match desktop
+                Match desktop again
               </button>
-            ) : (
-              <p className="mt-2 text-[11px] text-[#0f766e]">
-                Phone currently matches desktop — change anything below to give
-                phones their own layout.
-              </p>
-            )}
+            ) : null}
           </div>
         ) : (
           <div
             data-editor-device-banner="shared"
-            className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3"
+            className="border-l-2 border-slate-200 pl-3"
           >
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#475569]">
-              Editing Tablet · Laptop · Desktop
-            </p>
-            <p className="mt-1 text-xs text-[#64748b]">
-              Changes here do not touch the phone layout
+            <p className="text-sm text-slate-800">Tablet, laptop & desktop</p>
+            <p className="mt-1 text-xs text-slate-500">
               {phoneHasOverrides
-                ? " — this page has its own phone-only layout (switch to Phone to edit it)."
-                : ". Switch to Phone to give phones a different layout."}
+                ? "Phone has its own layout. Switch to Phone to edit that."
+                : "Phone uses this layout until you change it in Phone view."}
             </p>
           </div>
         )}
@@ -660,38 +843,9 @@ export function SectionEditor({
             </span>
           </label>
         ) : null}
-        {!isBlankStudio && (onRewriteWithAi || aiTips.length > 0) ? (
-          <div className="rounded-xl border border-[#99f6e4] bg-[#f0fdfa] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0f766e]">
-              AI for this section
-            </p>
-            {aiTips.length > 0 ? (
-              <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-[#134e4a]">
-                {aiTips.map((tip) => (
-                  <li key={tip}>{tip}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-[#134e4a]">
-                Rewrite the wording for this page only — photos stay put.
-              </p>
-            )}
-            {onRewriteWithAi ? (
-              <button
-                type="button"
-                className="owner-btn-primary mt-3 w-full !py-2 text-sm"
-                disabled={rewriting || saving}
-                onClick={() => void onRewriteWithAi()}
-              >
-                {rewriting ? "Rewriting…" : "Rewrite this section with AI"}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {!isBlankStudio ? (
+        {!phoneView && !isBlankStudio ? (
           <label className="owner-label">
-            Variant
+            Layout
             <select
               value={draft.variant}
               onChange={(event) =>
@@ -704,45 +858,18 @@ export function SectionEditor({
             >
               {variants.map((variant) => (
                 <option key={variant} value={variant}>
-                  {variant}
+                  {prettyVariantLabel(variant)}
                 </option>
               ))}
             </select>
           </label>
         ) : null}
 
-        {/* Photos sit after Section name / Variant and above the text and
-            style sliders: easy to find, but not pinned above the basics. */}
-        {showMedia ? (
-          <div
-            data-editor-photos=""
-            className="space-y-5 rounded-xl border border-[#e2e8f0] p-3"
-          >
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0f766e]">
-              Photos
-            </p>
-            {isPhonePreview ? (
-              <>
-                {phoneMediaBlock}
-                <div className="border-t border-[#e2e8f0] pt-4">
-                  {desktopMediaBlock}
-                </div>
-              </>
-            ) : (
-              <>
-                {desktopMediaBlock}
-                <div className="border-t border-[#e2e8f0] pt-4">
-                  {phoneMediaBlock}
-                </div>
-              </>
-            )}
-          </div>
-        ) : null}
-
         {isBlankStudio ? (
           <CustomPageFields
             section={viewSection}
             themeColors={themeColors}
+            presentSections={presentSections}
             onChangeProps={updateProps}
             onAutoPhoneFocus={
               onRecommendPhoneFocus && primaryImageUrl
@@ -770,6 +897,41 @@ export function SectionEditor({
             focusError={focusError}
           />
         )}
+
+        {!phoneView && onRewriteWithAi ? (
+          <button
+            type="button"
+            className="text-xs text-slate-500 underline"
+            disabled={rewriting || saving}
+            onClick={() => void onRewriteWithAi()}
+          >
+            {rewriting ? "Rewriting…" : "Rewrite the wording"}
+          </button>
+        ) : null}
+
+        {showMedia ? (
+          <div
+            data-editor-photos=""
+            className="space-y-5 rounded-xl border border-[#e2e8f0] p-3"
+          >
+            <p className="text-sm font-medium text-slate-800">Photos &amp; video</p>
+            <p className="text-xs text-slate-500">
+              Desktop, laptop, and tablet use one picture or clip. Phone uses
+              its own — picking a phone photo never puts the desktop video on
+              the phone.
+            </p>
+            {isPhonePreview ? (
+              phoneMediaBlock
+            ) : (
+              <>
+                {desktopMediaBlock}
+                <div className="border-t border-[#e2e8f0] pt-4">
+                  {phoneMediaBlock}
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
 
       </div>
 
@@ -802,6 +964,7 @@ export function SectionEditor({
           </button>
         ) : null}
       </div>
+      <EditorTutorial open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }
@@ -999,9 +1162,7 @@ function TypographySliders({
 
   return (
     <div className="space-y-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0f766e]">
-        Text look & place
-      </p>
+      <p className="text-sm font-medium text-slate-800">Size and place</p>
       <SliderField
         label="Section height"
         value={normalizeSectionHeight(sectionHeight)}
@@ -1153,6 +1314,213 @@ function TypographySliders({
   );
 }
 
+function bindTextHref(
+  hrefs: Record<string, string> | undefined,
+  key: string,
+  onChangeProps: (patch: Record<string, unknown>) => void,
+) {
+  return {
+    href: readTextHref(hrefs, key),
+    onHrefChange: (href: string) =>
+      onChangeProps({ textHrefs: patchTextHrefs(hrefs, key, href) }),
+  };
+}
+
+/** One optional URL under copy or a photo. Empty = not a link. */
+function QuietLinkControl({
+  href = "",
+  onChange,
+}: {
+  href?: string;
+  onChange?: (href: string) => void;
+  hint?: string;
+}) {
+  return (
+    <label className="mt-1 flex items-center gap-2">
+      <span className="w-9 shrink-0 text-[11px] font-normal text-[#94a3b8]">
+        Link
+      </span>
+      <input
+        className="owner-input !mt-0 !py-1 text-xs"
+        value={href}
+        placeholder="optional"
+        aria-label="Optional link"
+        onChange={(event) => onChange?.(event.target.value)}
+        onBlur={(event) =>
+          onChange?.(normalizeOwnerHref(event.target.value))
+        }
+      />
+    </label>
+  );
+}
+
+/**
+ * Highlight a word, then italic / underline / paste a URL.
+ * Keeps the word even after you click the toolbar (selection would otherwise collapse).
+ */
+function InlineCopyEditor({
+  value,
+  onChange,
+  placeholder,
+  multiline = false,
+  onClearWholeHref,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  multiline?: boolean;
+  onClearWholeHref?: () => void;
+}) {
+  const areaRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
+  const linkRef = useRef<HTMLInputElement>(null);
+  const bindArea = (el: HTMLTextAreaElement | HTMLInputElement | null) => {
+    areaRef.current = el;
+  };
+  const selRef = useRef({ start: 0, end: 0 });
+  const [draft, setDraft] = useState("");
+  const [picked, setPicked] = useState("");
+
+  function rememberSelection() {
+    const el = areaRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    if (end <= start) return;
+    selRef.current = { start, end };
+    setPicked(el.value.slice(start, end));
+  }
+
+  function commit(next: string) {
+    if (next === value) return false;
+    onChange(next);
+    onClearWholeHref?.();
+    setDraft("");
+    setPicked("");
+    return true;
+  }
+
+  function applyHref(raw: string) {
+    commit(
+      wrapSelectionWithLink(
+        value,
+        selRef.current.start,
+        selRef.current.end,
+        raw,
+      ),
+    );
+  }
+
+  function applyMark(mark: "italic" | "underline") {
+    commit(
+      wrapSelectionWithMark(
+        value,
+        selRef.current.start,
+        selRef.current.end,
+        mark,
+      ),
+    );
+  }
+
+  const word = picked.trim();
+  const fieldClass = multiline
+    ? "owner-input min-h-[72px]"
+    : "owner-input";
+
+  return (
+    <div>
+      {multiline ? (
+        <textarea
+          ref={bindArea}
+          className={fieldClass}
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          onSelect={rememberSelection}
+          onKeyUp={rememberSelection}
+          onMouseUp={rememberSelection}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+              event.preventDefault();
+              rememberSelection();
+              linkRef.current?.focus();
+            }
+          }}
+        />
+      ) : (
+        <input
+          ref={bindArea}
+          className={fieldClass}
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          onSelect={rememberSelection}
+          onKeyUp={rememberSelection}
+          onMouseUp={rememberSelection}
+          onKeyDown={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+              event.preventDefault();
+              rememberSelection();
+              linkRef.current?.focus();
+            }
+          }}
+        />
+      )}
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#e2e8f0] text-xs italic text-[#475569] hover:bg-[#f8fafc]"
+          aria-label="Italic highlighted word"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => applyMark("italic")}
+        >
+          I
+        </button>
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#e2e8f0] text-xs underline text-[#475569] hover:bg-[#f8fafc]"
+          aria-label="Underline highlighted word"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => applyMark("underline")}
+        >
+          U
+        </button>
+        <label className="flex min-w-[10rem] flex-1 items-center gap-2">
+          <span className="w-9 shrink-0 text-[11px] font-normal text-[#94a3b8]">
+            Link
+          </span>
+          <input
+            ref={linkRef}
+            className="owner-input !mt-0 !py-1 text-xs"
+            value={draft}
+            placeholder={word ? `URL for “${word}”` : "highlight a word first"}
+            aria-label="Link for the highlighted word"
+            onChange={(event) => setDraft(event.target.value)}
+            onPaste={(event) => {
+              const pasted = event.clipboardData.getData("text");
+              if (word && pasted.trim()) {
+                event.preventDefault();
+                applyHref(pasted);
+              }
+            }}
+            onBlur={() => {
+              if (draft.trim()) applyHref(draft);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                applyHref(draft);
+              }
+            }}
+          />
+        </label>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-400">
+        Select a word, then italic, underline, or paste a URL.
+      </p>
+    </div>
+  );
+}
+
 /** Heading / Subheading label row with color swatch on the side. */
 function CopyFieldWithColor({
   label,
@@ -1164,6 +1532,8 @@ function CopyFieldWithColor({
   autoColorPreview = "ink",
   hint,
   multiline = false,
+  href: _href,
+  onHrefChange,
 }: {
   label: string;
   value: string;
@@ -1174,9 +1544,11 @@ function CopyFieldWithColor({
   autoColorPreview?: "ink" | "white";
   hint?: string;
   multiline?: boolean;
+  href?: string;
+  onHrefChange?: (href: string) => void;
 }) {
   return (
-    <div>
+    <div className="group">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-sm font-medium text-[#0f172a]">{label}</span>
         <TextColorPicker
@@ -1188,20 +1560,17 @@ function CopyFieldWithColor({
           onChange={onColorChange}
         />
       </div>
-      {multiline ? (
-        <textarea
-          className="owner-input min-h-[72px]"
-          value={value}
-          placeholder="Optional line under the heading"
-          onChange={(event) => onChange(event.target.value)}
-        />
-      ) : (
-        <input
-          className="owner-input"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
+      <InlineCopyEditor
+        value={value}
+        multiline={multiline}
+        placeholder={
+          multiline ? "Optional line under the heading" : undefined
+        }
+        onChange={onChange}
+        onClearWholeHref={
+          onHrefChange ? () => onHrefChange("") : undefined
+        }
+      />
       {hint ? (
         <span className="mt-1 block text-xs font-normal text-[#64748b]">
           {hint}
@@ -1224,6 +1593,7 @@ function SectionCopyFields({
   subheadingHint,
   showVerticalOffset = true,
   showStoryCopy = false,
+  presentSections,
 }: {
   heading: string;
   subheading: string;
@@ -1248,6 +1618,8 @@ function SectionCopyFields({
     bodyAlign?: string;
     bodySize?: number;
     sectionHeight?: number;
+    contentBlocks?: SectionContentBlock[];
+    textHrefs?: Record<string, string>;
   };
   themeColors: ThemeColorSwatches;
   autoColorPreview?: "ink" | "white";
@@ -1256,28 +1628,32 @@ function SectionCopyFields({
   subheadingHint?: string;
   showVerticalOffset?: boolean;
   showStoryCopy?: boolean;
+  presentSections?: SiteSection[];
 }) {
-  const paraList =
-    paragraphs && paragraphs.length
-      ? paragraphs
-      : paragraphsFromProps({
-          paragraphs,
-          body: undefined,
-        });
+  const blocks = contentBlocksFromProps({
+    contentBlocks: typography?.contentBlocks,
+    paragraphs,
+  });
 
   return (
     <div className="space-y-4">
       {showStoryCopy ? (
-        <CopyFieldWithColor
-          label="Title"
-          value={titleText}
-          onChange={(value) => onChange({ titleText: value })}
-          color={typography?.titleColor}
-          onColorChange={(value) => onChange({ titleColor: value })}
-          themeColors={themeColors}
-          autoColorPreview={autoColorPreview}
-          hint="Short line above the heading. This is on the page — not the tab name in studio."
-        />
+      <CopyFieldWithColor
+        label="Title"
+        value={titleText}
+        onChange={(value) => onChange({ titleText: value })}
+        color={typography?.titleColor}
+        onColorChange={(value) => onChange({ titleColor: value })}
+        themeColors={themeColors}
+        autoColorPreview={autoColorPreview}
+        hint="Short line above the heading. This is on the page — not the tab name in studio."
+        href={readTextHref(typography?.textHrefs, "titleText")}
+        onHrefChange={(href) =>
+          onChange({
+            textHrefs: patchTextHrefs(typography?.textHrefs, "titleText", href),
+          })
+        }
+      />
       ) : null}
       <CopyFieldWithColor
         label="Heading"
@@ -1287,7 +1663,13 @@ function SectionCopyFields({
         onColorChange={(value) => onChange({ headingColor: value })}
         themeColors={themeColors}
         autoColorPreview={autoColorPreview}
-        hint={headingHint}
+        hint={headingHint ?? "Large line on the page."}
+        href={readTextHref(typography?.textHrefs, "heading")}
+        onHrefChange={(href) =>
+          onChange({
+            textHrefs: patchTextHrefs(typography?.textHrefs, "heading", href),
+          })
+        }
       />
       <CopyFieldWithColor
         label="Subheading"
@@ -1297,20 +1679,24 @@ function SectionCopyFields({
         onColorChange={(value) => onChange({ subheadingColor: value })}
         themeColors={themeColors}
         autoColorPreview={autoColorPreview}
-        hint={subheadingHint}
+        hint={
+          subheadingHint ?? "Smaller line under the heading. Select a word to add a link."
+        }
         multiline
+        href={readTextHref(typography?.textHrefs, "subheading")}
+        onHrefChange={(href) =>
+          onChange({
+            textHrefs: patchTextHrefs(typography?.textHrefs, "subheading", href),
+          })
+        }
       />
-      {showStoryCopy ? (
-        <ParagraphListFields
-          paragraphs={paraList}
-          onChange={(next) =>
-            onChange({
-              paragraphs: next,
-              body: bodyFromParagraphs(next),
-            })
-          }
-        />
-      ) : null}
+      <ContentBlockListFields
+        blocks={blocks}
+        destinations={destinationsOnSite(presentSections)}
+        themeColors={themeColors}
+        autoColorPreview={autoColorPreview}
+        onChange={(next) => onChange(patchContentBlocks(next))}
+      />
       <TypographySliders
         textOffsetX={typography?.textOffsetX}
         textOffsetY={typography?.textOffsetY}
@@ -1329,59 +1715,212 @@ function SectionCopyFields({
         sectionHeight={typography?.sectionHeight}
         showVerticalOffset={showVerticalOffset}
         showTitleSize={showStoryCopy}
-        showBodySize={showStoryCopy}
+        showBodySize
         onChange={onChange}
       />
     </div>
   );
 }
 
-function ParagraphListFields({
-  paragraphs,
+function ContentBlockListFields({
+  blocks,
+  destinations,
+  themeColors,
+  autoColorPreview = "ink",
   onChange,
 }: {
-  paragraphs: string[];
-  onChange: (next: string[]) => void;
+  blocks: SectionContentBlock[];
+  destinations: ReturnType<typeof destinationsOnSite>;
+  themeColors: ThemeColorSwatches;
+  autoColorPreview?: "ink" | "white";
+  onChange: (next: SectionContentBlock[]) => void;
 }) {
-  const rows = paragraphs.length ? paragraphs : [""];
+  const rows = blocks.length ? blocks : [{ kind: "paragraph" as const, text: "" }];
+
+  function update(index: number, patch: Partial<SectionContentBlock>) {
+    const next = rows.map((row, i) => (i === index ? { ...row, ...patch } : row));
+    onChange(next);
+  }
+
   return (
-    <div className="space-y-2">
-      <span className="text-sm font-medium text-[#0f172a]">Paragraphs</span>
-      <p className="text-xs text-[#64748b]">
-        Each box is its own paragraph on the page.
-      </p>
-      {rows.map((text, index) => (
-        <div key={index} className="flex gap-2">
-          <textarea
-            className="owner-input min-h-[72px] flex-1"
-            value={text}
-            placeholder={`Paragraph ${index + 1}`}
-            onChange={(event) => {
-              const next = [...rows];
-              next[index] = event.target.value;
-              onChange(next);
-            }}
-          />
-          <button
-            type="button"
-            className="owner-btn-secondary h-10 shrink-0 self-start !px-2 text-xs"
-            disabled={rows.length <= 1}
-            onClick={() => {
-              const next = rows.filter((_, i) => i !== index);
-              onChange(next.length ? next : [""]);
-            }}
+    <div className="space-y-3">
+      <div>
+        <span className="text-sm font-medium text-[#0f172a]">
+          Extra copy & buttons
+        </span>
+        <p className="mt-1 text-xs text-[#64748b]">
+          Add paragraphs or buttons. Each one has its own size, alignment,
+          color, and Left↔Right position.
+        </p>
+      </div>
+      {rows.map((block, index) => {
+        const href = block.href ?? "";
+        const destMatch =
+          destinations.find((dest) => `#${dest.sectionId}` === href) ??
+          destinations.find((dest) => `#${dest.type}_01` === href);
+        return (
+          <div
+            key={`${block.kind}-${index}`}
+            className="space-y-2 rounded-xl border border-[#e2e8f0] bg-white p-3"
           >
-            Remove
-          </button>
-        </div>
-      ))}
-      <button
-        type="button"
-        className="owner-btn-secondary w-full !py-2 text-sm"
-        onClick={() => onChange([...rows, ""])}
-      >
-        Add paragraph
-      </button>
+            <div className="flex items-center justify-between gap-2">
+              <ChoiceRow
+                label={block.kind === "button" ? "Button" : "Paragraph"}
+                value={block.kind}
+                options={[
+                  { id: "paragraph", title: "Paragraph" },
+                  { id: "button", title: "Button" },
+                ]}
+                onChange={(kind) =>
+                  update(index, {
+                    kind,
+                    href: kind === "button" ? block.href ?? "#hero_01" : undefined,
+                    style: kind === "button" ? block.style ?? "solid" : undefined,
+                  })
+                }
+              />
+              <button
+                type="button"
+                className="owner-btn-secondary h-9 shrink-0 !px-2 text-xs"
+                onClick={() => {
+                  const next = rows.filter((_, i) => i !== index);
+                  onChange(next.length ? next : [{ kind: "paragraph", text: "" }]);
+                }}
+              >
+                Remove
+              </button>
+            </div>
+            {block.kind === "button" ? (
+              <>
+                <TextField
+                  label="Button label"
+                  value={block.text ?? ""}
+                  onChange={(text) => update(index, { text })}
+                />
+                <label className="owner-label">
+                  Button goes to
+                  <select
+                    className="owner-input mt-2"
+                    value={destMatch ? destOptionValue(destMatch) : href}
+                    onChange={(event) => {
+                      const dest = destinations.find(
+                        (item) => destOptionValue(item) === event.target.value,
+                      );
+                      update(index, {
+                        href: dest
+                          ? `#${dest.sectionId ?? `${dest.type}_01`}`
+                          : event.target.value,
+                      });
+                    }}
+                  >
+                    {destinations.map((dest) => (
+                      <option
+                        key={destOptionValue(dest)}
+                        value={destOptionValue(dest)}
+                      >
+                        {dest.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <CtaStyleField
+                  label="Button look"
+                  value={block.style === "ghost" ? "ghost" : "solid"}
+                  onChange={(style) => update(index, { style })}
+                />
+              </>
+            ) : (
+              <InlineCopyEditor
+                value={block.text ?? ""}
+                placeholder={`Paragraph ${index + 1}`}
+                multiline
+                onChange={(text) => update(index, { text })}
+              />
+            )}
+            <AlignChoice
+              label="Align this"
+              value={block.align}
+              fallback="left"
+              onChange={(align) => update(index, { align })}
+            />
+            <SliderField
+              label={block.kind === "button" ? "Button size" : "Size"}
+              value={normalizeTextSizeScale(block.size, 4)}
+              min={1}
+              max={TEXT_SIZE_SCALE_MAX}
+              leftHint="Small"
+              rightHint="Large"
+              onChange={(size) => update(index, { size })}
+            />
+            <FontSelect
+              label="Font"
+              value={normalizeSiteFontId(block.font, "source-sans")}
+              onChange={(font) => update(index, { font })}
+            />
+            {block.kind === "button" ? (
+              <ButtonPaintFields
+                themeColors={themeColors}
+                autoPreview={autoColorPreview}
+                text={block.color}
+                fill={block.backgroundColor}
+                onText={(color) => update(index, { color })}
+                onFill={(backgroundColor) => update(index, { backgroundColor })}
+              />
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-[#0f172a]">Color</span>
+                <TextColorPicker
+                  label="Block color"
+                  value={block.color}
+                  theme={themeColors}
+                  autoPreview={autoColorPreview}
+                  variant="inline"
+                  onChange={(color) => update(index, { color })}
+                />
+              </div>
+            )}
+            <SliderField
+              label="Left ← → Right"
+              value={normalizeOffset(block.offsetX, 50)}
+              min={0}
+              max={100}
+              leftHint="Left"
+              rightHint="Right"
+              onChange={(offsetX) => update(index, { offsetX })}
+            />
+            <SliderField
+              label="Up ← → Down"
+              value={normalizeOffset(block.offsetY, 50)}
+              min={0}
+              max={100}
+              leftHint="Up"
+              rightHint="Down"
+              onChange={(offsetY) => update(index, { offsetY })}
+            />
+          </div>
+        );
+      })}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="owner-btn-secondary flex-1 !py-2 text-sm"
+          onClick={() => onChange([...rows, { kind: "paragraph", text: "" }])}
+        >
+          Add paragraph
+        </button>
+        <button
+          type="button"
+          className="owner-btn-secondary flex-1 !py-2 text-sm"
+          onClick={() =>
+            onChange([
+              ...rows,
+              { kind: "button", text: "Learn more", href: "#hero_01", style: "solid" },
+            ])
+          }
+        >
+          Add button
+        </button>
+      </div>
     </div>
   );
 }
@@ -1389,6 +1928,7 @@ function ParagraphListFields({
 function CustomPageFields({
   section,
   themeColors,
+  presentSections,
   onChangeProps,
   onAutoPhoneFocus,
   focusingPhone = false,
@@ -1397,6 +1937,7 @@ function CustomPageFields({
 }: {
   section: SiteSection;
   themeColors: ThemeColorSwatches;
+  presentSections?: SiteSection[];
   onChangeProps: (patch: Record<string, unknown>) => void;
   onAutoPhoneFocus?: () => void;
   focusingPhone?: boolean;
@@ -1406,6 +1947,7 @@ function CustomPageFields({
   const props = section.props as {
     heading?: string;
     subheading?: string;
+    titleText?: string;
     body?: string;
     textAlign?: string;
     textOffsetX?: number;
@@ -1430,10 +1972,13 @@ function CustomPageFields({
       <SectionCopyFields
         heading={props.heading ?? section.title ?? ""}
         subheading={props.subheading ?? props.body ?? ""}
+        titleText={props.titleText ?? ""}
         typography={props}
         themeColors={themeColors}
+        presentSections={presentSections}
         autoColorPreview="white"
         showVerticalOffset
+        showStoryCopy
         onChange={(patch) => {
           // Keep body in sync so older about render paths still see copy.
           if ("subheading" in patch) {
@@ -1536,6 +2081,143 @@ function destOptionValue(dest: {
   return dest.sectionId ?? dest.type;
 }
 
+function ButtonPaintFields({
+  label = "Button colors",
+  themeColors,
+  autoPreview = "ink",
+  text,
+  fill,
+  onText,
+  onFill,
+}: {
+  label?: string;
+  themeColors: ThemeColorSwatches;
+  autoPreview?: "ink" | "white";
+  text?: string;
+  fill?: string;
+  onText: (value: string) => void;
+  onFill: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-sm font-medium text-slate-800">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        <TextColorPicker
+          label="Button text"
+          triggerLabel="Text"
+          value={text}
+          theme={themeColors}
+          autoPreview={autoPreview}
+          variant="inline"
+          onChange={onText}
+        />
+        <TextColorPicker
+          label="Button fill"
+          triggerLabel="Fill"
+          value={fill}
+          theme={themeColors}
+          autoPreview={autoPreview}
+          variant="inline"
+          onChange={onFill}
+        />
+      </div>
+    </div>
+  );
+}
+
+function NavbarCtaFields({
+  ctaLabel,
+  ctaHref,
+  ctaSize,
+  brandSize,
+  ctaColor,
+  ctaBackgroundColor,
+  destinations,
+  themeColors,
+  onChangeProps,
+}: {
+  ctaLabel?: string;
+  ctaHref?: string;
+  ctaSize?: number;
+  brandSize?: number;
+  ctaColor?: string;
+  ctaBackgroundColor?: string;
+  destinations: ReturnType<typeof destinationsOnSite>;
+  themeColors: ThemeColorSwatches;
+  onChangeProps: (patch: Record<string, unknown>) => void;
+}) {
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <p className="text-sm font-medium text-slate-800">Top-right button</p>
+      <p className="text-xs text-slate-500">
+        Separate from menu links. Change the label and where it goes.
+      </p>
+      <TextField
+        label="Button label"
+        value={ctaLabel ?? ""}
+        onChange={(value) => onChangeProps({ ctaLabel: value })}
+      />
+      <label className="owner-label">
+        Button goes to
+        <select
+          className="owner-input"
+          value={(() => {
+            const current = editableNavFromHref(
+              ctaLabel ?? "Home",
+              ctaHref ?? "#hero_01",
+            ).target;
+            const byId = destinations.find(
+              (dest) => dest.sectionId === current,
+            );
+            if (byId) return destOptionValue(byId);
+            const byType = destinations.find((dest) => dest.type === current);
+            return destOptionValue(
+              byType ?? destinations[0] ?? { type: "hero" },
+            );
+          })()}
+          onChange={(event) => {
+            const dest =
+              destinations.find(
+                (item) => destOptionValue(item) === event.target.value,
+              ) ?? destinations[0];
+            if (!dest) return;
+            onChangeProps({
+              ctaHref: `#${dest.sectionId ?? `${dest.type}_01`}`,
+              ctaLabel: ctaLabel?.trim() ? ctaLabel : dest.defaultButton,
+            });
+          }}
+        >
+          {destinations.map((dest) => (
+            <option key={destOptionValue(dest)} value={destOptionValue(dest)}>
+              {dest.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <SliderField
+        label="Button word height"
+        value={normalizeTextSizeScale(
+          ctaSize,
+          normalizeTextSizeScale(brandSize, 5),
+        )}
+        min={1}
+        max={TEXT_SIZE_SCALE_MAX}
+        leftHint="Short"
+        rightHint="Tall"
+        onChange={(value) => onChangeProps({ ctaSize: value })}
+      />
+      <ButtonPaintFields
+        themeColors={themeColors}
+        autoPreview="ink"
+        text={ctaColor}
+        fill={ctaBackgroundColor}
+        onText={(value) => onChangeProps({ ctaColor: value })}
+        onFill={(value) => onChangeProps({ ctaBackgroundColor: value })}
+      />
+    </div>
+  );
+}
+
 function PropFields({
   section,
   themeColors,
@@ -1560,7 +2242,20 @@ function PropFields({
   const destinations = destinationsOnSite(presentSections);
 
   switch (section.type) {
-    case "navbar":
+    case "navbar": {
+      const navbarCtaFields = (
+        <NavbarCtaFields
+          ctaLabel={section.props.ctaLabel}
+          ctaHref={section.props.ctaHref}
+          ctaSize={section.props.ctaSize}
+          brandSize={section.props.brandSize}
+          ctaColor={section.props.ctaColor}
+          ctaBackgroundColor={section.props.ctaBackgroundColor}
+          destinations={destinations}
+          themeColors={themeColors}
+          onChangeProps={onChangeProps}
+        />
+      );
       return (
         <>
           <TextField
@@ -1569,9 +2264,7 @@ function PropFields({
             onChange={(value) => onChangeProps({ brandName: value })}
           />
           <div className="space-y-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0f766e]">
-              Word height & font
-            </p>
+            <p className="text-sm font-medium text-slate-800">Size and font</p>
             <SliderField
               label="Brand word height"
               value={normalizeTextSizeScale(section.props.brandSize, 5)}
@@ -1631,11 +2324,23 @@ function PropFields({
               value={normalizeSiteFontId(section.props.linkFont, "source-sans")}
               onChange={(value) => onChangeProps({ linkFont: value })}
             />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium text-slate-800">
+                Menu link color
+              </span>
+              <TextColorPicker
+                label="Menu link"
+                triggerLabel="Color"
+                value={section.props.linkColor}
+                theme={themeColors}
+                autoPreview="ink"
+                variant="inline"
+                onChange={(value) => onChangeProps({ linkColor: value })}
+              />
+            </div>
           </div>
           <div className="space-y-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0f766e]">
-              Placement
-            </p>
+            <p className="text-sm font-medium text-slate-800">Placement</p>
             <p className="text-xs font-normal text-[#64748b]">
               Use Brand side / Menu buttons position below. Free left-right
               nudges were removed — they were pushing Visit off-screen.
@@ -1646,55 +2351,7 @@ function PropFields({
             destinations={destinations}
             onChange={(links) => onChangeProps({ links })}
           />
-          <TextField
-            label="Solid button (right side)"
-            value={section.props.ctaLabel ?? ""}
-            onChange={(value) => onChangeProps({ ctaLabel: value })}
-          />
-          <label className="owner-label">
-            Solid button goes to
-            <select
-              className="owner-input"
-              value={(() => {
-                const current = editableNavFromHref(
-                  section.props.ctaLabel ?? "Home",
-                  section.props.ctaHref ?? "#hero_01",
-                ).target;
-                const byId = destinations.find(
-                  (dest) => dest.sectionId === current,
-                );
-                if (byId) return destOptionValue(byId);
-                const byType = destinations.find(
-                  (dest) => dest.type === current,
-                );
-                return (
-                  destOptionValue(byType ?? destinations[0] ?? { type: "hero" })
-                );
-              })()}
-              onChange={(event) => {
-                const dest =
-                  destinations.find(
-                    (item) => destOptionValue(item) === event.target.value,
-                  ) ?? destinations[0];
-                if (!dest) return;
-                onChangeProps({
-                  ctaHref: `#${dest.sectionId ?? `${dest.type}_01`}`,
-                  ctaLabel: section.props.ctaLabel?.trim()
-                    ? section.props.ctaLabel
-                    : dest.defaultButton,
-                });
-              }}
-            >
-              {destinations.map((dest) => (
-                <option
-                  key={destOptionValue(dest)}
-                  value={destOptionValue(dest)}
-                >
-                  {dest.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {navbarCtaFields}
           <ChoiceRow
             label="Brand side"
             value={section.props.brandSide === "right" ? "right" : "left"}
@@ -1773,14 +2430,28 @@ function PropFields({
           />
         </>
       );
+    }
     case "hero":
       return (
         <>
-          <TextField
-            label="Eyebrow"
-            value={section.props.eyebrow ?? ""}
-            onChange={(value) => onChangeProps({ eyebrow: value })}
-          />
+          <label className="owner-label">
+            Eyebrow
+            <div className="mt-2">
+              <InlineCopyEditor
+                value={section.props.eyebrow ?? ""}
+                onChange={(value) => onChangeProps({ eyebrow: value })}
+                onClearWholeHref={() =>
+                  onChangeProps({
+                    textHrefs: patchTextHrefs(
+                      section.props.textHrefs,
+                      "eyebrow",
+                      "",
+                    ),
+                  })
+                }
+              />
+            </div>
+          </label>
           <CopyFieldWithColor
             label="Heading"
             value={section.props.headline}
@@ -1789,6 +2460,12 @@ function PropFields({
             onColorChange={(value) => onChangeProps({ headingColor: value })}
             themeColors={themeColors}
             autoColorPreview="white"
+            href={readTextHref(section.props.textHrefs, "headline")}
+            onHrefChange={(href) =>
+              onChangeProps({
+                textHrefs: patchTextHrefs(section.props.textHrefs, "headline", href),
+              })
+            }
           />
           <CopyFieldWithColor
             label="Subheading"
@@ -1800,6 +2477,16 @@ function PropFields({
             }
             themeColors={themeColors}
             autoColorPreview="white"
+            href={readTextHref(section.props.textHrefs, "subheadline")}
+            onHrefChange={(href) =>
+              onChangeProps({
+                textHrefs: patchTextHrefs(
+                  section.props.textHrefs,
+                  "subheadline",
+                  href,
+                ),
+              })
+            }
           />
           <TypographySliders
             sizeKeys="hero"
@@ -1888,6 +2575,24 @@ function PropFields({
             value={section.props.ctaStyle === "ghost" ? "ghost" : "solid"}
             onChange={(value) => onChangeProps({ ctaStyle: value })}
           />
+          <SliderField
+            label="Main button size"
+            value={normalizeTextSizeScale(section.props.ctaSize, 5)}
+            min={1}
+            max={TEXT_SIZE_SCALE_MAX}
+            leftHint="Small"
+            rightHint="Large"
+            onChange={(value) => onChangeProps({ ctaSize: value })}
+          />
+          <ButtonPaintFields
+            label="Main button colors"
+            themeColors={themeColors}
+            autoPreview="white"
+            text={section.props.ctaColor}
+            fill={section.props.ctaBackgroundColor}
+            onText={(value) => onChangeProps({ ctaColor: value })}
+            onFill={(value) => onChangeProps({ ctaBackgroundColor: value })}
+          />
           <TextField
             label="Second button label"
             value={
@@ -1905,6 +2610,36 @@ function PropFields({
             }
             onChange={(value) => onChangeProps({ secondaryCtaStyle: value })}
           />
+          <ButtonPaintFields
+            label="Second button colors"
+            themeColors={themeColors}
+            autoPreview="white"
+            text={section.props.secondaryCtaColor}
+            fill={section.props.secondaryCtaBackgroundColor}
+            onText={(value) => onChangeProps({ secondaryCtaColor: value })}
+            onFill={(value) =>
+              onChangeProps({ secondaryCtaBackgroundColor: value })
+            }
+          />
+          <SliderField
+            label="Second button size"
+            value={normalizeTextSizeScale(
+              section.props.secondaryCtaSize,
+              normalizeTextSizeScale(section.props.ctaSize, 5),
+            )}
+            min={1}
+            max={TEXT_SIZE_SCALE_MAX}
+            leftHint="Small"
+            rightHint="Large"
+            onChange={(value) => onChangeProps({ secondaryCtaSize: value })}
+          />
+          <ContentBlockListFields
+            blocks={contentBlocksFromProps(section.props)}
+            destinations={destinations}
+            themeColors={themeColors}
+            autoColorPreview="white"
+            onChange={(next) => onChangeProps(patchContentBlocks(next))}
+          />
         </>
       );
     case "about":
@@ -1917,6 +2652,7 @@ function PropFields({
             paragraphs={paragraphsFromProps(section.props)}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
             autoColorPreview={
               section.variant === "fullscreen-image" ? "white" : "ink"
             }
@@ -1987,6 +2723,7 @@ function PropFields({
             subheading={section.props.subheading ?? ""}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
             onChange={onChangeProps}
           />
           <ImageFitFields
@@ -2031,6 +2768,7 @@ function PropFields({
             subheading={section.props.subheading ?? ""}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
             onChange={onChangeProps}
           />
           <ItemsEditor
@@ -2070,6 +2808,7 @@ function PropFields({
             subheading={section.props.subheading ?? ""}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
             onChange={onChangeProps}
           />
           <ImageFitFields
@@ -2092,6 +2831,7 @@ function PropFields({
             subheading={section.props.subheading ?? ""}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
             onChange={onChangeProps}
           />
           <ItemsEditor
@@ -2131,6 +2871,8 @@ function PropFields({
             subheading={section.props.subheading ?? section.props.body ?? ""}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
+            showVerticalOffset
             onChange={(patch) => {
               if ("subheading" in patch) {
                 onChangeProps({
@@ -2152,6 +2894,23 @@ function PropFields({
             value={section.props.ctaHref ?? ""}
             onChange={(value) => onChangeProps({ ctaHref: value })}
           />
+          <SliderField
+            label="Button size"
+            value={normalizeTextSizeScale(section.props.ctaSize, 5)}
+            min={1}
+            max={TEXT_SIZE_SCALE_MAX}
+            leftHint="Small"
+            rightHint="Large"
+            onChange={(value) => onChangeProps({ ctaSize: value })}
+          />
+          <ButtonPaintFields
+            themeColors={themeColors}
+            autoPreview="ink"
+            text={section.props.ctaColor}
+            fill={section.props.ctaBackgroundColor}
+            onText={(value) => onChangeProps({ ctaColor: value })}
+            onFill={(value) => onChangeProps({ ctaBackgroundColor: value })}
+          />
         </>
       );
     case "contact":
@@ -2160,29 +2919,37 @@ function PropFields({
           <SectionCopyFields
             heading={section.props.heading ?? ""}
             subheading={section.props.subheading ?? ""}
+            titleText={section.props.titleText ?? ""}
             typography={section.props}
             themeColors={themeColors}
+            presentSections={presentSections}
+            showVerticalOffset
+            showStoryCopy
             onChange={onChangeProps}
           />
           <TextField
             label="Address"
             value={section.props.address ?? ""}
             onChange={(value) => onChangeProps({ address: value })}
+            {...bindTextHref(section.props.textHrefs, "address", onChangeProps)}
           />
           <TextField
             label="Phone"
             value={section.props.phone ?? ""}
             onChange={(value) => onChangeProps({ phone: value })}
+            {...bindTextHref(section.props.textHrefs, "phone", onChangeProps)}
           />
           <TextField
             label="Email"
             value={section.props.email ?? ""}
             onChange={(value) => onChangeProps({ email: value })}
+            {...bindTextHref(section.props.textHrefs, "email", onChangeProps)}
           />
           <TextField
             label="Hours"
             value={section.props.hours ?? ""}
             onChange={(value) => onChangeProps({ hours: value })}
+            {...bindTextHref(section.props.textHrefs, "hours", onChangeProps)}
           />
           <SocialFields
             social={section.props.social}
@@ -2190,22 +2957,66 @@ function PropFields({
           />
         </>
       );
-    case "footer":
+    case "footer": {
+      const contact = presentSections?.find((item) => item.type === "contact");
+      const fromContact = (contact?.props ?? {}) as {
+        address?: string;
+        phone?: string;
+        email?: string;
+        hours?: string;
+      };
       return (
         <>
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p className="text-sm font-medium text-slate-800">Details</p>
+            <p className="text-xs text-slate-500">
+              Location, phone, email, and hours. Empty fields copy from Visit
+              if that page has them.
+            </p>
+            <TextField
+              label="Location"
+              value={section.props.address || fromContact.address || ""}
+              onChange={(value) => onChangeProps({ address: value })}
+              {...bindTextHref(section.props.textHrefs, "address", onChangeProps)}
+            />
+            <TextField
+              label="Phone"
+              value={section.props.phone || fromContact.phone || ""}
+              onChange={(value) => onChangeProps({ phone: value })}
+              {...bindTextHref(section.props.textHrefs, "phone", onChangeProps)}
+            />
+            <TextField
+              label="Email"
+              value={section.props.email || fromContact.email || ""}
+              onChange={(value) => onChangeProps({ email: value })}
+              {...bindTextHref(section.props.textHrefs, "email", onChangeProps)}
+            />
+            <TextField
+              label="Hours"
+              value={section.props.hours || fromContact.hours || ""}
+              onChange={(value) => onChangeProps({ hours: value })}
+              {...bindTextHref(section.props.textHrefs, "hours", onChangeProps)}
+            />
+            <SocialFields
+              social={section.props.social}
+              onChange={(social) => onChangeProps({ social })}
+            />
+          </div>
           <TextField
             label="Brand name"
             value={section.props.brandName ?? ""}
             onChange={(value) => onChangeProps({ brandName: value })}
+            {...bindTextHref(section.props.textHrefs, "brandName", onChangeProps)}
           />
           <TextField
             label="Tagline"
             value={section.props.tagline ?? ""}
             onChange={(value) => onChangeProps({ tagline: value })}
+            {...bindTextHref(section.props.textHrefs, "tagline", onChangeProps)}
           />
           <SliderField
             label="Section height"
-            value={normalizeSectionHeight(section.props.sectionHeight)}
+            value={normalizeSectionHeight(section.props.sectionHeight, 1)}
             min={1}
             max={10}
             leftHint="Short"
@@ -2213,9 +3024,63 @@ function PropFields({
             onChange={(value) => onChangeProps({ sectionHeight: value })}
           />
           <div className="space-y-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#0f766e]">
-              Footer text size & font
+            <p className="text-sm font-medium text-slate-800">Place on the footer</p>
+            <p className="text-[11px] text-[#64748b]">
+              0 / 0 is the top-left of the page footer, 100 / 100 is the
+              bottom-right. Brand and details move separately across that whole
+              area.
             </p>
+            <SliderField
+              label="Brand Left ← → Right"
+              value={normalizeOffset(
+                section.props.brandOffsetX,
+                section.variant === "mega-columns" ? 14 : 50,
+              )}
+              min={0}
+              max={100}
+              leftHint="Left"
+              rightHint="Right"
+              onChange={(value) => onChangeProps({ brandOffsetX: value })}
+            />
+            <SliderField
+              label="Brand Up ← → Down"
+              value={normalizeOffset(
+                section.props.brandOffsetY,
+                section.variant === "mega-columns" ? 38 : 22,
+              )}
+              min={0}
+              max={100}
+              leftHint="Top"
+              rightHint="Bottom"
+              onChange={(value) => onChangeProps({ brandOffsetY: value })}
+            />
+            <SliderField
+              label="Details Left ← → Right"
+              value={normalizeOffset(
+                section.props.textOffsetX,
+                section.variant === "mega-columns" ? 78 : 50,
+              )}
+              min={0}
+              max={100}
+              leftHint="Left"
+              rightHint="Right"
+              onChange={(value) => onChangeProps({ textOffsetX: value })}
+            />
+            <SliderField
+              label="Details Up ← → Down"
+              value={normalizeOffset(
+                section.props.textOffsetY,
+                section.variant === "mega-columns" ? 52 : 68,
+              )}
+              min={0}
+              max={100}
+              leftHint="Top"
+              rightHint="Bottom"
+              onChange={(value) => onChangeProps({ textOffsetY: value })}
+            />
+          </div>
+          <div className="space-y-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+            <p className="text-sm font-medium text-slate-800">Size and font</p>
             <SliderField
               label="Brand / tagline size"
               value={normalizeTextSizeScale(section.props.brandSize, 5)}
@@ -2226,7 +3091,7 @@ function PropFields({
               onChange={(value) => onChangeProps({ brandSize: value })}
             />
             <SliderField
-              label="Link size"
+              label="Details size"
               value={normalizeTextSizeScale(section.props.linkSize, 4)}
               min={1}
               max={TEXT_SIZE_SCALE_MAX}
@@ -2240,7 +3105,7 @@ function PropFields({
               onChange={(value) => onChangeProps({ brandFont: value })}
             />
             <FontSelect
-              label="Link font"
+              label="Details font"
               value={normalizeSiteFontId(section.props.linkFont, "source-sans")}
               onChange={(value) => onChangeProps({ linkFont: value })}
             />
@@ -2249,13 +3114,11 @@ function PropFields({
             label="Copyright"
             value={section.props.copyright ?? ""}
             onChange={(value) => onChangeProps({ copyright: value })}
-          />
-          <SocialFields
-            social={section.props.social}
-            onChange={(social) => onChangeProps({ social })}
+            {...bindTextHref(section.props.textHrefs, "copyright", onChangeProps)}
           />
         </>
       );
+    }
     default:
       void onReplace;
       return null;
@@ -2359,7 +3222,7 @@ function NavbarLinksFields({
             className="space-y-2 rounded-xl border border-[#e2e8f0] p-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#64748b]">
+              <p className="text-xs font-medium text-slate-600">
                 Button {index + 1}
               </p>
               {editable.length > 1 ? (
@@ -2530,16 +3393,27 @@ function SocialFields({
     <div className="space-y-3">
       <p className="owner-label">Social links (optional)</p>
       <p className="text-xs owner-muted-text">
-        Add profile URLs if you have them — leave blank to hide.
+        Paste a profile URL or just the username — we turn it into a real
+        link. Leave blank to hide.
       </p>
-      {SOCIAL_ENTRIES.map(({ key, label }) => (
-        <TextField
-          key={key}
-          label={label}
-          value={social?.[key] ?? ""}
-          onChange={(value) => update(key, value)}
-        />
-      ))}
+      {SOCIAL_ENTRIES.map(({ key, label, placeholder }) => {
+        const raw = social?.[key] ?? "";
+        const href = raw.trim() ? socialProfileHref(key, raw) : "";
+        return (
+          <TextField
+            key={key}
+            label={label}
+            value={raw}
+            placeholder={placeholder}
+            hint={href ? `Opens ${href}` : undefined}
+            onChange={(value) => update(key, value)}
+            onBlur={() => {
+              if (!raw.trim() || raw.trim() === href) return;
+              update(key, href);
+            }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -2548,21 +3422,34 @@ function TextField({
   label,
   value,
   onChange,
+  onBlur,
   hint,
+  placeholder,
+  href,
+  onHrefChange,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onBlur?: () => void;
   hint?: string;
+  placeholder?: string;
+  href?: string;
+  onHrefChange?: (href: string) => void;
 }) {
   return (
-    <label className="owner-label">
+    <label className="owner-label group">
       {label}
       <input
         value={value}
+        placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         className="owner-input mt-2"
       />
+      {onHrefChange ? (
+        <QuietLinkControl href={href} onChange={onHrefChange} />
+      ) : null}
       {hint ? (
         <span className="mt-1 block text-xs font-normal text-[#64748b]">
           {hint}

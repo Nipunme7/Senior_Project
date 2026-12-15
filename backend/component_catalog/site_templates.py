@@ -627,7 +627,7 @@ def recipe_variant_for_type(
 
 
 def template_section_order(template: dict[str, Any], selected: list[str] | None) -> list[str]:
-    """Intersect owner-selected types with template recipe order; always keep hero+footer."""
+    """Intersect owner-selected types with template recipe order; always keep hero."""
     selected_set = {str(s).strip().lower() for s in (selected or []) if str(s).strip()}
     ordered: list[str] = []
     for section in template.get("sections") or []:
@@ -635,9 +635,7 @@ def template_section_order(template: dict[str, Any], selected: list[str] | None)
         if not section_type:
             continue
         if selected_set:
-            if section_type in ("hero", "footer"):
-                ordered.append(section_type)
-            elif section_type in selected_set:
+            if section_type == "hero" or section_type in selected_set:
                 ordered.append(section_type)
         else:
             ordered.append(section_type)
@@ -646,7 +644,7 @@ def template_section_order(template: dict[str, Any], selected: list[str] | None)
         extras = [
             section_type
             for section_type in selected_set
-            if section_type not in ordered and section_type not in ("hero", "footer")
+            if section_type not in ordered and section_type != "hero"
         ]
         footer_index = ordered.index("footer") if "footer" in ordered else len(ordered)
         for offset, section_type in enumerate(extras):
@@ -654,8 +652,6 @@ def template_section_order(template: dict[str, Any], selected: list[str] | None)
 
     if "hero" not in ordered:
         ordered.insert(0, "hero")
-    if "footer" not in ordered:
-        ordered.append("footer")
 
     seen: set[str] = set()
     result: list[str] = []

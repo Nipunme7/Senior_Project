@@ -16,6 +16,7 @@ def test_deterministic_coach_starts_navbar_then_hero():
         inspiration_hint="Dark, spare, premium",
         present_types=["navbar", "hero", "footer"],
         prefer_ai=False,
+        reference_image_data_url=None,
     )
     assert result["steps"][0]["sectionType"] == "navbar"
     assert result["steps"][1]["sectionType"] == "hero"

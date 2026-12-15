@@ -110,8 +110,8 @@ describe("phone layout schema", () => {
     const secondary = screen.getByRole("link", { name: "Learn More" });
     expect(primary.className.split(/\s+/)).not.toContain("w-full");
     expect(secondary.className.split(/\s+/)).not.toContain("w-full");
-    expect(primary.className).toMatch(/min-h-11/);
-    expect(secondary.className).toMatch(/min-h-11/);
+    expect(primary.style.minHeight).toBe("2.75rem");
+    expect(secondary.style.minHeight).toBe("2.75rem");
   });
 
   it("MediaBand swaps optional phone art below md and keeps desktop from md", () => {
@@ -261,11 +261,11 @@ describe("phone layout schema", () => {
       />,
     );
 
-    // In mobile preview, the Phone-only photo section appears BEFORE Desktop, laptop & tablet photo.
+    // In mobile preview, the desktop photo picker is hidden so taps cannot
+    // overwrite tablet/laptop/desktop photos.
     const text = container.textContent ?? "";
-    expect(text.indexOf("Phone-only photo")).toBeLessThan(
-      text.indexOf("Desktop, laptop & tablet photo"),
-    );
+    expect(text).toContain("Phone photo");
+    expect(text).not.toContain("Desktop, laptop & tablet photo");
 
     // Selecting a phone-only photo updates mobileMediaIds ONLY — desktop mediaIds stay untouched.
     const phoneChoice = screen.getAllByRole("button", {
@@ -275,8 +275,8 @@ describe("phone layout schema", () => {
     expect(drafts.at(-1)?.mobileMediaIds).toEqual(["phone_1"]);
     expect(drafts.at(-1)?.mediaIds).toEqual(["desktop_1"]);
 
-    // Uploading via "Upload phone-only photo" updates mobileMediaIds ONLY — desktop mediaIds stay untouched.
-    const phoneUploadLabel = screen.getByText(/Upload phone-only photo/i);
+    // Uploading via "Upload a phone photo" updates mobileMediaIds ONLY — desktop mediaIds stay untouched.
+    const phoneUploadLabel = screen.getByText(/Upload a phone photo/i);
     const phoneInput = phoneUploadLabel.parentElement?.querySelector(
       'input[type="file"]',
     ) as HTMLInputElement;
@@ -293,5 +293,52 @@ describe("phone layout schema", () => {
     fireEvent.click(screen.getByRole("button", { name: /Use same as desktop/i }));
     expect(drafts.at(-1)?.mobileMediaIds).toBeUndefined();
     expect(drafts.at(-1)?.mediaIds).toEqual(["desktop_1"]);
+  });
+
+  it("phone photo selection does not replace a desktop video", async () => {
+    const mediaById: Record<string, MediaAsset> = {
+      desktop_clip: {
+        id: "desktop_clip",
+        type: "video",
+        url: "https://example.com/hero.mp4",
+        alt: "Harvest clip",
+      },
+      desktop_still: {
+        id: "desktop_still",
+        type: "image",
+        url: "https://example.com/desktop.jpg",
+        alt: "Vineyard wide",
+      },
+      phone_1: {
+        id: "phone_1",
+        type: "image",
+        url: "https://example.com/phone.jpg",
+        alt: "Portrait glass",
+      },
+    };
+    const hero: HeroSectionConfig = {
+      id: "hero_01",
+      type: "hero",
+      variant: "video-background",
+      mediaIds: ["desktop_clip", "desktop_still"],
+      props: { headline: "Welcome" },
+    };
+    const drafts: HeroSectionConfig[] = [];
+
+    render(
+      <SectionEditor
+        section={hero}
+        mediaById={mediaById}
+        previewDevice="mobile"
+        onCancel={() => {}}
+        onSave={() => {}}
+        onDraftChange={(next) => drafts.push(next as HeroSectionConfig)}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Portrait glass/i })[0]!);
+    expect(drafts.at(-1)?.mobileMediaIds).toEqual(["phone_1"]);
+    expect(drafts.at(-1)?.mediaIds).toEqual(["desktop_clip", "desktop_still"]);
+    expect(drafts.at(-1)?.variant).toBe("video-background");
   });
 });

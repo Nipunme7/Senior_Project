@@ -45,7 +45,6 @@ def test_resolve_sections_follows_template_recipe():
         "about",
         "services",
         "contact",
-        "footer",
     ]
 
 

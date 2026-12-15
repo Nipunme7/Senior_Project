@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceSitePreview } from "@/components/owner/DeviceSitePreview";
 import { SectionEditor } from "@/components/owner/SectionEditor";
 import { StudioTutorial } from "@/components/owner/StudioTutorial";
@@ -34,6 +34,8 @@ import type {
   SiteSection,
   WebsiteConfig,
 } from "@/lib/types/website-config";
+import { capturePreviewSection } from "@/lib/preview/capture-site-snapshot";
+import { buildSectionTipsEditorState } from "@/lib/owner/section-tips-context";
 
 interface SectionStudioProps {
   config: WebsiteConfig;
@@ -48,8 +50,21 @@ interface SectionStudioProps {
   onUploadFiles?: (files: File[]) => void | Promise<string[] | void>;
   onContinue: () => void;
   canContinue: boolean;
-  referenceTips?: string[];
-  guideExtra?: React.ReactNode;
+  /** Live Gemini tips for the open section (reference + preview snapshot). */
+  onLoadSectionTips?: (input: {
+    sectionType: SectionType;
+    sectionId: string;
+    sectionTitle?: string;
+    sectionImageDataUrl?: string | null;
+    variant?: string;
+    templateId?: string;
+    previewDevice?: string;
+    photoCount?: number;
+    videoCount?: number;
+    allowedVariants?: string[];
+    presentSectionTypes?: string[];
+    editorState?: Record<string, string>;
+  }) => Promise<string[]>;
   onBack?: () => void;
   onRecommendPhoneFocus?: (input: {
     imageDataUrl: string;
@@ -58,14 +73,14 @@ interface SectionStudioProps {
     imagePosition: "top" | "center" | "bottom";
     rationale?: string;
   }>;
-  /** Add a catalog section — ready-made template or blank canvas. */
+  /** Add a catalog section — ready-made template, footer, or blank canvas. */
   onAddSection?: (input: {
     type: SectionType;
     sectionName?: string;
     fill?: "ready" | "blank";
     afterSectionId?: string | null;
   }) => void | Promise<void>;
-  /** Remove an addable section (not navbar/hero/footer). */
+  /** Remove an addable section (not navbar/hero). */
   onDeleteSection?: (sectionId: string) => void | Promise<void>;
   /** Move a content section one slot up (−1) or down (+1). */
   onMoveSection?: (sectionId: string, direction: -1 | 1) => void;
@@ -108,8 +123,7 @@ export function SectionStudio({
   onUploadFiles,
   onContinue,
   canContinue,
-  referenceTips = [],
-  guideExtra,
+  onLoadSectionTips,
   onBack,
   onRecommendPhoneFocus,
   onAddSection,
@@ -127,7 +141,6 @@ export function SectionStudio({
 }: SectionStudioProps) {
   // Start closed so the full site is visible immediately.
   const [editorOpen, setEditorOpen] = useState(false);
-  const [tipsOpen, setTipsOpen] = useState(false);
   const [coachOpen, setCoachOpen] = useState(Boolean(coachPlan?.steps.length));
   const [coachIndex, setCoachIndex] = useState(0);
   const coachPlanKey = coachPlan?.steps.map((step) => step.id).join("|") ?? "";
@@ -148,9 +161,12 @@ export function SectionStudio({
   /** Bumped when AI rewrite finishes so SectionEditor reloads from parent. */
   const [editorSyncEpoch, setEditorSyncEpoch] = useState(0);
   const wasRewritingRef = useRef(false);
-  const [tutorialForceOpen, setTutorialForceOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [tutorialTarget, setTutorialTarget] =
     useState<StudioTutorialTarget | null>(null);
+  const [liveTips, setLiveTips] = useState<string[]>([]);
+  const [tipsBusy, setTipsBusy] = useState(false);
+  const previewHostRef = useRef<HTMLDivElement | null>(null);
 
   function tutorialClass(target: StudioTutorialTarget) {
     return tutorialTarget === target ? "studio-tutorial-spotlight" : "";
@@ -208,7 +224,6 @@ export function SectionStudio({
     studioSections.find((section) => section.id === activeSectionId) ??
     studioSections[0];
   const guide = beatForSection(beats, active);
-  const mediaCount = active?.mediaIds?.length ?? 0;
   // Photos button: the active section if it can hold photos, otherwise the
   // first photo section in the studio. Keeps uploads one click away.
   const photoTarget =
@@ -230,6 +245,73 @@ export function SectionStudio({
     }
     wasRewritingRef.current = Boolean(busy);
   }, [busy]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!editorOpen || !active || !onLoadSectionTips) {
+      const clearTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          setLiveTips([]);
+          setTipsBusy(false);
+        }
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(clearTimer);
+      };
+    }
+    const startTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setLiveTips([]);
+        setTipsBusy(true);
+      }
+    }, 0);
+    const sectionId = active.id;
+    const sectionType = active.type;
+    const sectionTitle = sectionDisplayName(active, guide?.title);
+    const editor = buildSectionTipsEditorState(active, {
+      mediaById,
+      templateId: config.theme.templateId,
+      previewDevice: previewMode,
+      presentTypes: config.sections.map((section) => section.type),
+    });
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const iframe = previewHostRef.current?.querySelector("iframe");
+        const snapshot = await capturePreviewSection(
+          iframe instanceof HTMLIFrameElement ? iframe : null,
+          sectionId,
+        );
+        if (cancelled) return;
+        try {
+          const tips = await onLoadSectionTips({
+            sectionType,
+            sectionId,
+            sectionTitle,
+            sectionImageDataUrl: snapshot,
+            variant: editor.variant,
+            templateId: editor.templateId,
+            previewDevice: editor.previewDevice,
+            photoCount: editor.photoCount,
+            videoCount: editor.videoCount,
+            allowedVariants: editor.allowedVariants,
+            presentSectionTypes: editor.presentSectionTypes,
+            editorState: editor.editorState,
+          });
+          if (!cancelled) setLiveTips(tips);
+        } catch {
+          if (!cancelled) setLiveTips([]);
+        } finally {
+          if (!cancelled) setTipsBusy(false);
+        }
+      })();
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+      window.clearTimeout(timer);
+    };
+  }, [editorOpen, active?.id, previewMode, onLoadSectionTips, guide?.title]);
 
   const mediaFitSection =
     active?.type === "hero" || active?.type === "about" ? active : null;
@@ -296,7 +378,9 @@ export function SectionStudio({
             </button>
           ) : null}
 
-          <div className="flex shrink-0 overflow-hidden rounded-md border border-[#0f172a]">
+          <div
+            className={`flex shrink-0 overflow-hidden rounded-md border border-[#0f172a] ${tutorialClass("devices")}`}
+          >
             {PREVIEW_VIEWPORTS.map((viewport, index) => (
               <button
                 key={viewport.id}
@@ -343,8 +427,8 @@ export function SectionStudio({
                 Boolean(nextSec) &&
                 !PROTECTED_SECTION_TYPES.has(nextSec!.type);
               return (
+                <Fragment key={section.id}>
                 <div
-                  key={section.id}
                   className={`flex shrink-0 items-center overflow-hidden rounded-md border ${
                     selected
                       ? "border-[#0f766e] bg-[#f0fdfa]"
@@ -353,7 +437,9 @@ export function SectionStudio({
                 >
                   <button
                     type="button"
-                    onClick={() => onSelectSection(section.id)}
+                    onClick={() => {
+                      onSelectSection(section.id);
+                    }}
                     className={`px-2.5 py-1 text-xs transition ${
                       selected
                         ? "font-medium text-[#0f766e]"
@@ -408,6 +494,7 @@ export function SectionStudio({
                     </button>
                   ) : null}
                 </div>
+                </Fragment>
               );
             })}
             {onAddSection ? (
@@ -461,8 +548,8 @@ export function SectionStudio({
             <button
               type="button"
               className="rounded-md border border-[#e2e8f0] px-2.5 py-1 text-xs text-[#475569] hover:border-[#cbd5e1]"
-              onClick={() => setTutorialForceOpen(true)}
-              title="Replay the new-user walkthrough"
+              onClick={() => setTutorialOpen(true)}
+              title="Open the studio walkthrough"
             >
               Tutorial
             </button>
@@ -475,13 +562,6 @@ export function SectionStudio({
                 {coachOpen ? "Hide guide" : "Guide"}
               </button>
             ) : null}
-            <button
-              type="button"
-              className="rounded-md border border-[#e2e8f0] px-2.5 py-1 text-xs text-[#475569] hover:border-[#cbd5e1]"
-              onClick={() => setTipsOpen((value) => !value)}
-            >
-              {tipsOpen ? "Hide tips" : "Tips"}
-            </button>
             {onUploadFiles ? (
               <button
                 type="button"
@@ -497,7 +577,7 @@ export function SectionStudio({
                   onSelectSection(photoTarget.id);
                   setEditorOpen(true);
                 }}
-                className="rounded-md border border-[#0f766e] px-2.5 py-1 text-xs font-medium text-[#0f766e] hover:bg-[#f0fdfa] disabled:opacity-40"
+                className={`rounded-md border border-[#0f766e] px-2.5 py-1 text-xs font-medium text-[#0f766e] hover:bg-[#f0fdfa] disabled:opacity-40 ${tutorialClass("photos")}`}
               >
                 Photos
               </button>
@@ -647,14 +727,20 @@ export function SectionStudio({
                     (section) => section.type === option.type,
                   ).length;
                   const selected = addType === option.type;
+                  const taken = option.type === "footer" && count > 0;
                   return (
                     <button
                       key={option.type}
                       type="button"
-                      title={option.blurb}
+                      title={
+                        taken ? "Footer is already on the site" : option.blurb
+                      }
+                      disabled={taken}
                       onClick={() => setAddType(option.type)}
                       className={`rounded-md border px-2.5 py-1 text-xs transition ${
-                        selected
+                        taken
+                          ? "cursor-not-allowed border-[#e2e8f0] text-[#94a3b8]"
+                          : selected
                           ? "border-[#0f766e] bg-white font-medium text-[#0f766e]"
                           : "border-[#99f6e4] bg-white/70 text-[#134e4a] hover:border-[#0f766e]"
                       }`}
@@ -846,50 +932,12 @@ export function SectionStudio({
         ) : null}
       </header>
 
-      {/* Tips float over preview — only when explicitly opened */}
-      {tipsOpen ? (
-        <div className="absolute left-3 top-14 z-40 max-w-sm rounded-xl border border-[#0f766e]/25 bg-white p-3 shadow-lg sm:left-4">
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#0f766e]">
-              {guide?.title ?? "Tips"}
-            </p>
-            <button
-              type="button"
-              className="text-xs text-[#64748b] hover:text-[#0f172a]"
-              onClick={() => setTipsOpen(false)}
-            >
-              Close
-            </button>
-          </div>
-          {guide?.why ? (
-            <p className="mb-2 text-sm text-[#475569]">{guide.why}</p>
-          ) : null}
-          {referenceTips.length > 0 ? (
-            <ul className="mb-2 list-disc space-y-1 pl-4 text-sm text-[#134e4a]">
-              {referenceTips.map((tip) => (
-                <li key={tip.slice(0, 48)}>{tip}</li>
-              ))}
-            </ul>
-          ) : null}
-          {guide?.questions?.length ? (
-            <ul className="list-disc space-y-1 pl-4 text-sm text-[#475569]">
-              {guide.questions.map((question) => (
-                <li key={question}>{question}</li>
-              ))}
-            </ul>
-          ) : null}
-          {guide && guide.minPhotos > 0 ? (
-            <p className="mt-2 text-xs text-[#64748b]">
-              Photos on this page: {mediaCount}/{guide.minPhotos}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
       {/* Preview + editor side-by-side so layout/type match the visible pane
           (fixed overlay made vw-based type look huge next to the drawer). */}
       <div className="flex min-h-0 flex-1">
         <div
+          ref={previewHostRef}
+          data-studio-preview=""
           className={`min-h-0 min-w-0 flex-1 overflow-hidden ${
             previewMode === "mobile" ? "bg-[#0f172a]" : "bg-[#e8edf2]"
           } ${tutorialClass("preview")}`}
@@ -905,42 +953,6 @@ export function SectionStudio({
 
         {editorOpen && active ? (
           <aside className="z-50 flex w-full max-w-md shrink-0 flex-col border-l border-[#e2e8f0] bg-white shadow-2xl max-md:fixed max-md:inset-y-0 max-md:right-0 md:shadow-none">
-            <div className="shrink-0 border-b border-[#e2e8f0] px-4 py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#0f766e]">
-                    Editing
-                  </p>
-                  <p className="owner-heading mt-1 text-lg">
-                    {sectionDisplayName(active, guide?.title)}
-                  </p>
-                  {guide?.why ? (
-                    <p className="mt-1 text-sm text-[#64748b]">{guide.why}</p>
-                  ) : null}
-                </div>
-                {onDeleteSection &&
-                !PROTECTED_SECTION_TYPES.has(active.type) ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      void (async () => {
-                        await onDeleteSection(active.id);
-                        setEditorOpen(false);
-                      })();
-                    }}
-                    className="shrink-0 rounded-md border border-[#fecaca] px-2.5 py-1 text-xs font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
-                  >
-                    Delete
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            {guideExtra ? (
-              <div className="shrink-0 border-b border-[#e2e8f0] px-4 py-3">
-                {guideExtra}
-              </div>
-            ) : null}
             <div className="min-h-0 flex-1 overflow-hidden">
               <SectionEditor
                 key={`${active.id}-${editorSyncEpoch}-${historyEpoch}`}
@@ -955,10 +967,10 @@ export function SectionStudio({
                 }}
                 presentSections={config.sections}
                 saving={busy}
-                aiTips={[
-                  ...(guide?.questions ?? []),
-                  ...referenceTips.slice(0, 2),
-                ]}
+                displayTitle={guide?.title}
+                displayWhy={guide?.why}
+                aiTips={liveTips}
+                tipsBusy={tipsBusy}
                 onRewriteWithAi={onRegenerate}
                 rewriting={busy}
                 onUploadFiles={onUploadFiles}
@@ -989,9 +1001,8 @@ export function SectionStudio({
       </div>
 
       <StudioTutorial
-        key={tutorialForceOpen ? "tutorial-forced" : "tutorial-default"}
-        forceOpen={tutorialForceOpen}
-        onForceOpenConsumed={() => setTutorialForceOpen(false)}
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
         onTargetChange={setTutorialTarget}
         hasGuide={Boolean(coachPlan?.steps.length)}
       />

@@ -21,6 +21,8 @@ from schemas.api import (
     RecommendFocalResponse,
     RecommendFromReferenceRequest,
     RecommendFromReferenceResponse,
+    SectionTipsRequest,
+    SectionTipsResponse,
     RegenerateSectionRequest,
     RegenerateSectionResponse,
     SiteSummary,
@@ -44,6 +46,7 @@ from services.reference_recommend import (
     recommend_from_reference,
 )
 from services.section_regenerate import regenerate_section
+from services.section_tips import recommend_section_tips
 from services.settings import Settings, get_settings
 from services.studio_coach import build_studio_coach_plan
 from services.sites import create_draft_site, get_published_site_by_slug
@@ -135,6 +138,7 @@ async def studio_coach(
         inspiration_title=body.inspirationTitle,
         inspiration_hint=body.inspirationHint,
         reference_rationale=body.referenceRationale,
+        reference_image_data_url=body.referenceImageDataUrl,
         present_types=body.presentTypes,
         prefer_ai=body.preferAi,
     )
@@ -401,6 +405,51 @@ async def recommend_focal(
         ) from exc
 
     return RecommendFocalResponse(**result)
+
+
+@router.post("/section-tips", response_model=SectionTipsResponse)
+async def section_tips(
+    body: SectionTipsRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> SectionTipsResponse:
+    """
+    Short tips for the open studio section.
+    Uses the inspiration screenshot and/or a snapshot of the current section.
+    Advice only — never returns WebsiteConfig or media fills.
+    """
+    _ = user
+    try:
+        result = recommend_section_tips(
+            settings=settings,
+            section_type=body.sectionType.strip(),
+            section_title=body.sectionTitle,
+            business_name=body.businessName,
+            business_type=body.businessType,
+            template_id=body.templateId,
+            variant=body.variant,
+            preview_device=body.previewDevice,
+            photo_count=body.photoCount,
+            video_count=body.videoCount,
+            allowed_variants=body.allowedVariants,
+            present_section_types=body.presentSectionTypes,
+            editor_state=body.editorState,
+            reference_image_data_url=body.referenceImageDataUrl,
+            section_image_data_url=body.sectionImageDataUrl,
+        )
+    except GeminiError as exc:
+        logger.warning("Gemini section tips failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return SectionTipsResponse(**result)
 
 
 @router.post("/generate", response_model=GenerateSiteResponse)

@@ -10,6 +10,7 @@ import {
   PRICING_VARIANTS,
   SERVICES_VARIANTS,
   TESTIMONIALS_VARIANTS,
+  type MediaAsset,
   type SectionType,
   type SiteSection,
   type WebsiteConfig,
@@ -41,6 +42,117 @@ export function variantsForSection(
   );
 }
 
+/**
+ * Hide layouts that need a video unless the section actually has one
+ * (keep the current value so owners can switch away).
+ */
+export function variantsForEditor(
+  sectionType: SectionType,
+  templateId: string | null | undefined,
+  options: { hasVideo: boolean; currentVariant: string },
+): readonly string[] {
+  const all = variantsForSection(sectionType, templateId);
+  if (options.hasVideo || options.currentVariant === "video-background") {
+    return all;
+  }
+  return all.filter((variant) => variant !== "video-background");
+}
+
+/**
+ * One primary asset per device slot.
+ * A clip may keep a still as poster; tapping a still replaces the clip so
+ * the owner can switch back to a photo.
+ */
+export function mergeSectionMediaIds(
+  current: string[] | undefined,
+  mediaId: string,
+  mediaById: Record<string, MediaAsset>,
+  options: { multi: boolean },
+): string[] {
+  if (options.multi) {
+    return toggleMediaId(current, mediaId, options);
+  }
+  const existing = current ?? [];
+  const next = mediaById[mediaId];
+
+  if (next?.type === "image") {
+    if (existing.length === 1 && existing[0] === mediaId) return [];
+    return [mediaId];
+  }
+
+  if (next?.type === "video") {
+    if (existing[0] === mediaId) {
+      return existing.filter((id) => id !== mediaId);
+    }
+    return [
+      mediaId,
+      ...existing.filter(
+        (id) => id !== mediaId && mediaById[id]?.type === "image",
+      ),
+    ];
+  }
+
+  if (existing.includes(mediaId)) {
+    return existing.filter((id) => id !== mediaId);
+  }
+  return [mediaId];
+}
+
+export function attachUploadedMediaIds(
+  current: string[] | undefined,
+  uploadedIds: string[],
+  files: Pick<File, "type">[],
+  mediaById: Record<string, MediaAsset>,
+  options: { multi: boolean },
+): string[] {
+  if (uploadedIds.length === 0) return current ?? [];
+  if (options.multi) return [...(current ?? []), ...uploadedIds];
+
+  let ids = current ?? [];
+  uploadedIds.forEach((id, index) => {
+    const file = files[index];
+    const kind: MediaAsset["type"] =
+      mediaById[id]?.type ??
+      (file?.type.startsWith("video/") ? "video" : "image");
+    if (kind === "video") {
+      ids = [
+        id,
+        ...ids.filter((existing) => mediaById[existing]?.type === "image"),
+      ];
+    } else {
+      ids = [id];
+    }
+  });
+  return ids;
+}
+
+/** Switch the hero to video-background when a clip is attached. */
+export function heroVariantForMedia(
+  sectionType: SectionType,
+  currentVariant: string,
+  mediaIds: string[],
+  mediaById: Record<string, MediaAsset>,
+  templateId?: string | null,
+  uploadedHasVideo = false,
+): string {
+  if (sectionType !== "hero") return currentVariant;
+  const allowed = variantsForSection(sectionType, templateId);
+  const hasVideo =
+    uploadedHasVideo ||
+    mediaIds.some((id) => mediaById[id]?.type === "video");
+  if (hasVideo && allowed.includes("video-background")) {
+    return "video-background";
+  }
+  if (!hasVideo && currentVariant === "video-background") {
+    if (allowed.includes("fullscreen-image")) return "fullscreen-image";
+    return (
+      allowed.find((variant) => variant !== "video-background") ??
+      "centered"
+    );
+  }
+  return currentVariant;
+}
+
 /** Section types where assigning mediaIds is useful in the editor. */
 export const MEDIA_SECTION_TYPES = new Set<SectionType>([
   "hero",
@@ -51,11 +163,10 @@ export const MEDIA_SECTION_TYPES = new Set<SectionType>([
   "contact",
 ]);
 
-/** Core chrome — owners add/remove the rest in studio. */
+/** Core chrome — owners add/remove the rest in studio (including footer). */
 export const PROTECTED_SECTION_TYPES = new Set<SectionType>([
   "navbar",
   "hero",
-  "footer",
 ]);
 
 export function replaceSectionInConfig(
@@ -146,6 +257,9 @@ export function insertSectionAfter(
   afterId?: string | null,
 ): WebsiteConfig {
   const without = config.sections.filter((item) => item.id !== section.id);
+  if (section.type === "footer") {
+    return { ...config, sections: [...without, section] };
+  }
   const footerIndex = without.findIndex((item) => item.type === "footer");
   let at = afterId ? without.findIndex((item) => item.id === afterId) : -1;
   if (at < 0) {
@@ -174,16 +288,18 @@ export function moveSection(
   if (index < 0) return config;
   const current = sections[index];
   if (!current || PROTECTED_SECTION_TYPES.has(current.type)) return config;
+  if (current.type === "footer") return config;
   const nextIndex = index + direction;
   const neighbor = sections[nextIndex];
   if (!neighbor || PROTECTED_SECTION_TYPES.has(neighbor.type)) return config;
+  if (neighbor.type === "footer") return config;
   sections[index] = neighbor;
   sections[nextIndex] = current;
   return { ...config, sections };
 }
 
 /**
- * Remove one section by id. Navbar / hero / footer cannot be deleted.
+ * Remove one section by id. Navbar / hero cannot be deleted.
  * Also drops navbar text links that pointed at the removed section.
  */
 export function removeSectionFromConfig(
@@ -247,6 +363,22 @@ export function toggleMediaId(
 
 export function sectionLabel(section: SiteSection): string {
   return `${section.type} · ${section.id}`;
+}
+
+/** Catalog variant ids → short labels for the layout menu. */
+export function prettyVariantLabel(variant: string): string {
+  const named: Record<string, string> = {
+    "fullscreen-image": "Full photo",
+    "split-left": "Photo on the left",
+    "split-right": "Photo on the right",
+    centered: "Centered",
+    "split-logo": "Brand + links",
+    "transparent-overlay": "Over the photo",
+    "mega-columns": "Wide columns",
+  };
+  if (named[variant]) return named[variant];
+  const spaced = variant.replace(/-/g, " ").trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : variant;
 }
 
 /** Studio / menu display name — prefers owner title over catalog type labels. */

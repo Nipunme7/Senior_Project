@@ -14,7 +14,8 @@ def test_resolve_sections_defaults_and_forces_bookends():
         "contact",
         "footer",
     ]
-    # Selection intersects recipe; extras (pricing) stay before footer.
+    # Selection intersects recipe; hero is forced; footer stays opt-in.
+    # Extras (pricing) keep recipe order and sit before a selected footer.
     assert resolve_requested_sections(
         ["pricing", "gallery"],
         template_id="auto-detail",
@@ -22,7 +23,6 @@ def test_resolve_sections_defaults_and_forces_bookends():
         "hero",
         "gallery",
         "pricing",
-        "footer",
     ]
     assert resolve_requested_sections(
         ["footer", "hero", "cta", "bogus"],
@@ -40,7 +40,6 @@ def test_resolve_sections_defaults_and_forces_bookends():
         "hero",
         "about",
         "contact",
-        "footer",
     ]
 
 

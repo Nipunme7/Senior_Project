@@ -32,7 +32,7 @@ function renderEditor(type: SectionType, withUpload: boolean) {
 
 describe("photo upload is available in every photo section", () => {
   for (const type of MEDIA_SECTION_TYPES) {
-    it(`${type}: shows desktop and phone upload buttons, photos first`, () => {
+    it(`${type}: shows desktop and phone upload buttons after the copy controls`, () => {
       const { container } = renderEditor(type, true);
       const photos = container.querySelector("[data-editor-photos]");
       expect(photos, `${type} has no Photos block`).not.toBeNull();
@@ -43,12 +43,12 @@ describe("photo upload is available in every photo section", () => {
         photos?.querySelector('[data-upload-button="phone"] input[type="file"]'),
       ).not.toBeNull();
 
-      // Photos sit above the long list of style controls.
+      // Photos sit under heading/layout controls, just above Save.
       const sliders = container.querySelector('input[type="range"]');
       if (sliders) {
         expect(
           photos!.compareDocumentPosition(sliders) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
+            Node.DOCUMENT_POSITION_PRECEDING,
         ).toBeTruthy();
       }
     });
